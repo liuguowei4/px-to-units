@@ -1,6 +1,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const { convert } = require('..')
+const { convertWithStats } = require('../src/converter')
 
 test('默认按 1920 换算整数和正负小数，保留四位小数', () => {
     assert.equal(
@@ -12,6 +13,23 @@ test('默认按 1920 换算整数和正负小数，保留四位小数', () => {
 test('绝对值不超过 1px 的尺寸保留原样', () => {
     const css = '.box { margin: 1px -1px 0.5px -.5px; padding: 0px; }'
     assert.equal(convert(css), css)
+})
+
+test('仅统计声明中实际换算的尺寸，每次调用独立计数', () => {
+    const css = '.a-12px{margin:96px 1px -96PX; width:calc(100% - 48px); background:url(32px); content:"24px" /* 20px */}'
+    const output = '.a-12px{margin:5.0000vw 1px -5.0000vw; width:calc(100% - 2.5000vw); background:url(32px); content:"24px" /* 20px */}'
+    assert.deepEqual(convertWithStats(css), { css: output, count: 3 })
+    assert.deepEqual(convertWithStats(output), { css: output, count: 0 })
+})
+
+test('keepSmall 关闭时换算所有非零 px，保留零值原文', () => {
+    const css = '.a{margin:1px -1px .5px -.5px; padding:0px -0.0PX}'
+    const options = { keepSmall: false, unit: 'rem', base: 10, precision: 2 }
+    const output = '.a{margin:0.10rem -0.10rem 0.05rem -0.05rem; padding:0px -0.0PX}'
+    assert.deepEqual(convertWithStats(css, { keepSmall: true }), { css, count: 0 })
+    assert.deepEqual(convertWithStats(css, options), { css: output, count: 4 })
+    assert.equal(convert(css, options), output)
+    assert.throws(() => convert(css, { keepSmall: 'false' }), TypeError)
 })
 
 test('保留显式正号，避免相邻的尺寸拼成一个值', () => {

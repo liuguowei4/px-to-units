@@ -2,6 +2,10 @@
 
 将单个 CSS 文件或整个目录中的 `px` 转成 `vw`、`vh`、`rem` 等单位。默认保留原文件，遇到同名输出会停止。
 
+**[打开在线转换器](https://liuguowei4.github.io/px-to-units/)** · 无需安装，可输入单个尺寸、粘贴 CSS 或拖入一个 CSS 文件，实时查看、复制和下载结果。代码仅在浏览器本地处理。
+
+网页版复用命令行的换算规则，提供六种常用目标单位。默认保留绝对值不超过 `1px` 的细线，关闭「保留细线」后会转换所有非零尺寸。需要批量处理目录时请使用下方命令行工具。
+
 ## 快速开始
 
 推荐 Node.js 22.12 或更高版本。使用 Node.js 20 时，至少需要 20.19。
@@ -124,3 +128,9 @@ build().catch(console.error)
 - 无参数的 `npm run dev` 和 `node index.js` 继续读取仓库 `package.json` 的 `config`。带参数时按命令行选项执行，例如 `npm run dev -- src -u rem -o dist`。
 - 旧 API 的 `replace`、`divisor` 仍然可用。新代码建议搭配 `unit` 使用 `width`、`height` 或 `base`。
 - 在源码仓库运行 `npm test` 可执行转换、文件保护和命令行测试。
+
+## 开发网页版
+
+运行 `npm ci` 和 `npm run build:web`，然后用静态 HTTP 服务预览 `dist/`。例如，在仓库根目录运行 `python -m http.server 4173 --bind 127.0.0.1 --directory dist` 后打开 `http://127.0.0.1:4173/`。
+
+站点源码位于 `web/`。推送到 `main` 后，[部署工作流](.github/workflows/pages.yml) 会先运行测试，再构建并将静态文件发布到 GitHub Pages。

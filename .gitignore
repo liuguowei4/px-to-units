@@ -1,4 +1,5 @@
 node_modules/
+/dist/
 /example.vw.css
 /px-convert-vw-*.tgz
 /px-to-units-*.tgz

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN" data-worker="./worker.js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="在线将 CSS 中的 px 转换为 vw、vh、rem、vmin、vmax 或百分比。支持自定义设计稿尺寸和小数精度，本地实时转换。">
+  <title>CSS 单位转换器 · px-to-units</title>
+  <link rel="icon" type="image/svg+xml" href="./logo.svg">
+  <link rel="stylesheet" href="./style.css">
+  <script>try { if (localStorage.getItem('px-theme') === 'dark') document.documentElement.dataset.theme = 'dark' } catch {}</script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="ic-book" viewBox="0 0 24 24"><path d="M12 6c-3-2.4-6-2.4-10-1v14c4-1.4 7-1.4 10 1 3-2.4 6-2.4 10-1V5c-4-1.4-7-1.4-10 1v14"/></symbol>
+    <symbol id="ic-moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10Z"/></symbol>
+    <symbol id="ic-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+    <symbol id="ic-external" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+    <symbol id="ic-github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .7C5.7.7.6 5.8.6 12.1c0 5 3.3 9.3 7.8 10.8.6.1.8-.2.8-.5v-2.1c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.2-1.7-1.2-1.7-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.3 1 .1-.8.4-1.3.8-1.5-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.2-3 0 0 .9-.3 3.2 1.2a11.6 11.6 0 0 1 5.8 0c2.2-1.5 3.1-1.2 3.1-1.2.7 1.5.3 2.7.2 3 .7.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.5.4.8 1.1.8 2.2v3c0 .3.2.6.8.5a11.4 11.4 0 0 0-4-22.2Z"/></symbol>
+    <symbol id="ic-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="ic-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="ic-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="ic-reset" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.2 7M3 5v6h6"/></symbol>
+    <symbol id="ic-code" viewBox="0 0 24 24"><path d="m7 6-6 6 6 6M17 6l6 6-6 6M14 4l-4 16"/></symbol>
+    <symbol id="ic-braces" viewBox="0 0 24 24"><path d="M8 3H6a2 2 0 0 0-2 2v4a3 3 0 0 1-3 3 3 3 0 0 1 3 3v4a2 2 0 0 0 2 2h2m8-18h2a2 2 0 0 1 2 2v4a3 3 0 0 0 3 3 3 3 0 0 0-3 3v4a2 2 0 0 1-2 2h-2"/></symbol>
+    <symbol id="ic-sample" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM3 9h18M9 9v11"/></symbol>
+    <symbol id="ic-upload" viewBox="0 0 24 24"><path d="M12 16V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+    <symbol id="ic-trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14m-9 4v7m4-7v7"/></symbol>
+    <symbol id="ic-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+    <symbol id="ic-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></symbol>
+    <symbol id="ic-shield" viewBox="0 0 24 24"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5Z"/><path d="m9 12 2 2 4-5"/></symbol>
+    <symbol id="ic-terminal" viewBox="0 0 24 24"><path d="m4 5 6 7-6 7m9-1h7"/></symbol>
+    <symbol id="ic-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="ic-link" viewBox="0 0 24 24"><path d="m10 13 4-4m-5 0 4-4a5 5 0 0 1 7 7l-4 4M15 15l-4 4a5 5 0 0 1-7-7l4-4"/></symbol>
+  </svg>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="./"><img src="./logo.svg" width="32" height="32" alt="">px-to-units</a>
+      <nav aria-label="工具导航">
+        <button id="guide"><svg class="icon i-book" aria-hidden="true"><use href="#ic-book"/></svg>使用说明</button>
+        <a href="https://github.com/liuguowei4/px-to-units" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库"><svg class="icon i-github" aria-hidden="true"><use href="#ic-github"/></svg><span>GitHub</span><svg class="icon i-external" aria-hidden="true"><use href="#ic-external"/></svg></a>
+        <span class="divider"></span>
+        <button id="theme" aria-label="切换深色模式"><svg class="icon i-moon" aria-hidden="true"><use href="#ic-moon"/></svg><svg class="icon i-sun" aria-hidden="true"><use href="#ic-sun"/></svg></button>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="hero">
+      <div>
+        <h1>CSS 单位转换器</h1>
+        <p>将 CSS 中的 px 实时转换为 vw、vh、rem 等单位</p>
+      </div>
+      <img class="art" src="./pixels.svg" alt="" width="500" height="174">
+    </div>
+    <noscript>请启用 JavaScript 以使用转换器。</noscript>
+    <form class="panel options" id="options" aria-label="转换设置">
+      <div class="unit-field">
+        <span id="unit-label" class="label">目标单位</span>
+        <div class="segments" role="radiogroup" aria-labelledby="unit-label">
+          <label><input type="radio" name="unit" value="vw" checked><span>vw</span></label>
+          <label><input type="radio" name="unit" value="vh"><span>vh</span></label>
+          <label><input type="radio" name="unit" value="rem"><span>rem</span></label>
+          <label><input type="radio" name="unit" value="vmin"><span>vmin</span></label>
+          <label><input type="radio" name="unit" value="vmax"><span>vmax</span></label>
+          <label><input type="radio" name="unit" value="%"><span>%</span></label>
+        </div>
+      </div>
+      <div class="reference">
+        <span class="label" id="dimension">设计稿宽度</span>
+        <div class="sizes">
+          <label class="field" ><input name="width" aria-label="设计稿宽度" inputmode="decimal" value="1920" autocomplete="off"><span>px</span></label>
+          <label class="field" hidden><input name="height" aria-label="设计稿高度" inputmode="decimal" value="1080" autocomplete="off"><span>px</span></label>
+          <label class="field" hidden><input name="base" aria-label="根字号" inputmode="decimal" value="16" autocomplete="off"><span>px</span></label>
+        </div>
+      </div>
+      <div class="precision">
+        <label class="label" for="precision">小数位数</label>
+        <div class="field stepper">
+          <button type="button" id="less" aria-label="减少小数位数"><svg class="icon i-minus" aria-hidden="true"><use href="#ic-minus"/></svg></button>
+          <input id="precision" name="precision" inputmode="numeric" value="4" autocomplete="off">
+          <button type="button" id="more" aria-label="增加小数位数"><svg class="icon i-plus" aria-hidden="true"><use href="#ic-plus"/></svg></button>
+        </div>
+      </div>
+      <label class="threshold">
+        <span class="label">保留细线</span>
+        <span><input type="checkbox" name="keepSmall" role="switch" checked><i></i>≤ 1px</span>
+      </label>
+      <button type="reset" class="reset" title="重置转换设置"><svg class="icon i-reset" aria-hidden="true"><use href="#ic-reset"/></svg>重置</button>
+    </form>
+    <section class="workspace panel" aria-label="代码转换">
+      <section class="pane source">
+        <div class="bar">
+          <h2><svg class="icon i-code" aria-hidden="true"><use href="#ic-code"/></svg>输入 CSS</h2>
+          <div class="actions">
+            <button id="sample"><svg class="icon i-sample" aria-hidden="true"><use href="#ic-sample"/></svg>示例</button>
+            <button id="load"><svg class="icon i-upload" aria-hidden="true"><use href="#ic-upload"/></svg>导入</button>
+            <input type="file" id="file" accept=".css,text/css" hidden>
+            <button id="clear" aria-label="清空输入" title="清空输入"><svg class="icon i-trash" aria-hidden="true"><use href="#ic-trash"/></svg><span>清空</span></button>
+          </div>
+        </div>
+        <div class="editor" id="source"></div>
+        <div class="status"><span id="cursor">行 1，列 1</span>
+          <label class="scroll-sync"><input id="sync" type="checkbox" checked><svg class="icon i-link" aria-hidden="true"><use href="#ic-link"/></svg>同步滚动</label>
+        </div>
+        <div class="drop"><svg class="icon i-upload" aria-hidden="true"><use href="#ic-upload"/></svg>松开以导入 CSS 文件</div>
+      </section>
+      <div class="direction" aria-hidden="true"><svg class="icon i-arrow" aria-hidden="true"><use href="#ic-arrow"/></svg></div>
+      <section class="pane result">
+        <div class="bar">
+          <h2><svg class="icon i-braces" aria-hidden="true"><use href="#ic-braces"/></svg>转换结果</h2>
+          <div class="actions">
+            <button id="download" disabled><svg class="icon i-download" aria-hidden="true"><use href="#ic-download"/></svg>下载</button>
+            <button id="copy" class="primary" disabled><svg class="icon i-copy" aria-hidden="true"><use href="#ic-copy"/></svg><span>复制代码</span></button>
+          </div>
+        </div>
+        <div class="editor" id="result"></div>
+        <div class="status">
+          <span role="status" id="status">正在加载…</span>
+          <span id="formula"></span>
+        </div>
+      </section>
+    </section>
+  </main>
+  <footer class="wrap">
+    <span><svg class="icon i-shield" aria-hidden="true"><use href="#ic-shield"/></svg>代码仅在本地处理，不会上传</span>
+    <button id="install" title="复制 npm 安装命令" aria-label="复制 npm 安装命令"><svg class="icon i-terminal" aria-hidden="true"><use href="#ic-terminal"/></svg><code>npm i -D px-to-units</code><svg class="icon i-copy" aria-hidden="true"><use href="#ic-copy"/></svg></button>
+  </footer>
+  <dialog id="info" aria-labelledby="guide-title">
+    <div class="bar"><h2 id="guide-title"><svg class="icon i-book" aria-hidden="true"><use href="#ic-book"/></svg>使用说明</h2><button id="close" aria-label="关闭"><svg class="icon i-close" aria-hidden="true"><use href="#ic-close"/></svg></button></div>
+    <div class="guide-body">
+      <h3>输入代码</h3>
+      <p>输入单个尺寸（如 <code>16px</code>）或粘贴 CSS 代码，也可以点击「导入」或拖入一个 .css 文件。文件内容只在本机处理。</p>
+      <h3>选择换算方式</h3>
+      <dl>
+        <dt>vw / %</dt><dd>像素值 ÷ 设计稿宽度 × 100</dd>
+        <dt>vh</dt><dd>像素值 ÷ 设计稿高度 × 100</dd>
+        <dt>rem</dt><dd>像素值 ÷ 根字号</dd>
+        <dt>vmin / vmax</dt><dd>像素值 ÷ 设计稿短边或长边 × 100</dd>
+      </dl>
+      <p>百分比的实际显示尺寸取决于属性和容器。开启「保留细线」会跳过绝对值不超过 1px 的尺寸，0px 始终保留。</p>
+      <h3>获取结果</h3>
+      <p>语法无误时，可复制结果或另存 CSS 文件。选择器、媒体查询条件、注释、字符串和图片地址不参与转换。</p>
+      <a href="https://github.com/liuguowei4/px-to-units#readme" target="_blank" rel="noopener noreferrer">查看命令行和批量转换说明 <svg class="icon i-external" aria-hidden="true"><use href="#ic-external"/></svg></a>
+    </div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

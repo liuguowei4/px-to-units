@@ -14,13 +14,16 @@ function positive(value, name) {
 }
 
 function resolveOptions(options) {
-    const { replace = 'vw', unit = replace, divisor, precision: digits = 4 } = options
+    const { replace = 'vw', unit = replace, divisor, precision: digits = 4, keepSmall = true } = options
     if (typeof unit !== 'string' || !/^(?:[sld]?v(?:w|h|i|b|min|max)|rem|%)$/i.test(unit)) {
         throw new TypeError('unit / replace 必须是视口单位、rem 或 %')
     }
     const precision = parseNumber(digits)
     if (!Number.isInteger(precision) || precision < 0 || precision > 10) {
         throw new RangeError('precision 必须是 0 到 10 之间的整数')
+    }
+    if (typeof keepSmall !== 'boolean') {
+        throw new TypeError('keepSmall 必须是布尔值')
     }
 
     // v1.1 中 divisor 是所有视口单位共用的设计尺寸。
@@ -33,12 +36,14 @@ function resolveOptions(options) {
     const target = unit.toLowerCase()
     const sizes = { vw: w, vi: w, vh: h, vb: h, vmin: Math.min(w, h), vmax: Math.max(w, h), '%': w, rem: font }
     const reference = sizes[target.replace(/^[sld](?=v)/, '')]
-    return { unit: target, reference, precision }
+    return { unit: target, reference, precision, keepSmall }
 }
 
-function convertValue(css, { reference, unit, precision }) {
-    return tokenize({ css }).map(([type, raw, , , data]) => {
-        if (type !== TokenType.Dimension || data.unit.toLowerCase() !== 'px' || Math.abs(data.value) <= 1) {
+function transform(css, { reference, unit, precision, keepSmall = true }, from) {
+    const threshold = keepSmall ? 1 : 0
+    let count = 0
+    function convertToken([type, raw, , , data]) {
+        if (type !== TokenType.Dimension || data.unit.toLowerCase() !== 'px' || Math.abs(data.value) <= threshold) {
             return raw
         }
 
@@ -48,22 +53,29 @@ function convertValue(css, { reference, unit, precision }) {
         }
         // 例如 20px+30px 中的正号也起到分隔两个尺寸的作用。
         const plus = data.signCharacter === '+' ? '+' : ''
+        count++
         return `${plus}${result.toFixed(precision)}${unit}`
-    }).join('')
-}
+    }
 
-function convertCss(css, settings, from) {
     const root = postcss.parse(css, { map: false, from })
     root.walkDecls(decl => {
         // PostCSS 的标准化值可能丢失行内注释，优先使用原文。
         const raw = decl.raws.value?.raw ?? decl.value
-        decl.value = convertValue(raw, settings)
+        decl.value = tokenize({ css: raw }).map(convertToken).join('')
     })
-    return root.toString()
+    return { css: root.toString(), count }
+}
+
+function convertCss(css, settings, from) {
+    return transform(css, settings, from).css
+}
+
+function convertWithStats(css, options = {}) {
+    return transform(css, resolveOptions(options))
 }
 
 function convert(css, options = {}) {
-    return convertCss(css, resolveOptions(options))
+    return convertWithStats(css, options).css
 }
 
-module.exports = { convert, convertCss, resolveOptions }
+module.exports = { convert, convertWithStats, convertCss, resolveOptions }
