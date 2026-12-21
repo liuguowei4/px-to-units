@@ -2,6 +2,8 @@
 
 在 VS Code 里将样式中的 `px` 转成 `vw`、`vh`、`rem`、`vmin`、`vmax` 或 `%`。转换在本地完成，不会上传代码或自动保存文件。
 
+如果之前手动安装过 `px-to-units-0.1.0.vsix`，请先卸载旧扩展 `liuguowei4.px-to-units`，避免两份扩展注册相同的命令。原有的 `pxToUnits.*` 设置可以继续使用。
+
 ## 试一试
 
 打开 CSS 文件，粘贴下面的样式。把鼠标悬停在 `192px` 上，可以看到 `10.0000vw` 的预览。
@@ -28,7 +30,7 @@
 
 ## 设置
 
-在设置中搜索 `@ext:liuguowei4.px-to-units`，或在 `settings.json` 中按需覆盖这些默认值。
+在设置中搜索 `@ext:liuguowei4.px-to-units-vscode`，或在 `settings.json` 中按需覆盖这些默认值。
 
 ```json
 {

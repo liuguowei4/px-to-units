@@ -1,5 +1,5 @@
 {
-  "name": "px-to-units",
+  "name": "px-to-units-vscode",
   "displayName": "PX to Units",
   "description": "在样式中预览和转换 px 尺寸，支持多选区、多光标、快捷键和自定义设计稿尺寸。",
   "version": "0.1.0",

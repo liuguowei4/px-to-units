@@ -1,9 +1,10 @@
 const assert = require('node:assert/strict')
 const { writeFile } = require('node:fs/promises')
 const vscode = require('vscode')
+const { publisher, name } = require('../package.json')
 
 async function checkEditor() {
-    const extension = vscode.extensions.getExtension('liuguowei4.px-to-units')
+    const extension = vscode.extensions.getExtension(`${publisher}.${name}`)
     assert.ok(extension, '找不到 PX to Units 扩展')
     await extension.activate()
     const source = '.icon-24px { width: 192px; margin: -96px 48px 24px; border: 1px solid; content: "32px" }'

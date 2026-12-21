@@ -36,9 +36,11 @@ npm install -D --install-links ../px-to-units
 
 ## VS Code 扩展
 
-在 CSS、SCSS、Less 或 HTML、Vue 的样式块中，悬停查看转换结果，选中样式或将光标放在尺寸上，按 `Ctrl+Alt+U`（macOS 用 `⌘+⌥+U`）即可转换。支持多光标、右键选择单位和命令面板整文档转换。默认保留细线，不自动保存。详见[扩展使用说明](https://github.com/liuguowei4/px-to-units/blob/v3.0.0/vscode/README.md)。
+在 CSS、SCSS、Less 或 HTML、Vue 的样式块中，悬停查看转换结果，选中样式或将光标放在尺寸上，按 `Ctrl+Alt+U`（macOS 用 `⌘+⌥+U`）即可转换。支持多光标、右键选择单位和命令面板整文档转换。默认保留细线，不自动保存。详见[扩展使用说明](https://github.com/liuguowei4/px-to-units/blob/main/vscode/README.md)。
 
-使用 VS Code 1.96 或更高版本，下载 [PX to Units 0.1.0 安装包](https://github.com/liuguowei4/px-to-units/releases/download/v3.0.0/px-to-units-0.1.0.vsix)，在扩展视图的「…」菜单中选择「从 VSIX 安装」。无需另装 npm 包。
+扩展 ID 为 `liuguowei4.px-to-units-vscode`，需要 VS Code 1.96 或更高版本，无需另装 npm 包。若已手动安装旧扩展 `liuguowei4.px-to-units`，请先将其卸载，避免命令冲突。已有的 `pxToUnits.*` 设置可继续使用。
+
+下载 [PX to Units 0.1.0 安装包](https://github.com/liuguowei4/px-to-units/releases/download/v3.0.0/px-to-units-vscode-0.1.0.vsix)，在扩展视图的「…」菜单中选择「从 VSIX 安装」。
 
 如需自行构建，使用 Node.js 22.12 或更高版本，在仓库根目录执行以下命令。
 
@@ -48,7 +50,7 @@ npm ci --prefix vscode
 npm test
 npm --prefix vscode test
 npm run pack:vscode
-code --install-extension ./vscode/px-to-units-0.1.0.vsix
+code --install-extension ./vscode/px-to-units-vscode-0.1.0.vsix
 ```
 
 ## Vite 插件
