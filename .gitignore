@@ -3,3 +3,5 @@ node_modules/
 /example.vw.css
 /px-convert-vw-*.tgz
 /px-to-units-*.tgz
+/vscode/dist/
+/vscode/*.vsix

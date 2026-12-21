@@ -1,6 +1,6 @@
 # px-to-units
 
-将单个 CSS 文件或整个目录中的 `px` 转成 `vw`、`vh`、`rem` 等单位。默认保留原文件，遇到同名输出会停止。
+将 CSS 中的 `px` 转成 `vw`、`vh`、`rem` 等单位。可在线试算、用命令行批量处理文件、在 [VS Code](#vs-code-扩展) 中直接编辑，或接入 [Vite 插件](#vite-插件) 随项目自动转换。
 
 **[打开在线转换器](https://liuguowei4.github.io/px-to-units/)** · 无需安装，可输入单个尺寸、粘贴 CSS 或拖入一个 CSS 文件，实时查看、复制和下载结果。代码仅在浏览器本地处理。
 
@@ -28,12 +28,84 @@ node bin/cli.js example.css --width 1920
 
 打开新生成的 `example.vw.css`，其中的 `96px` 已换成 `5.0000vw`，`1px` 边框保持原样。
 
-要在另一个项目中试用本地源码，可以在本仓库运行 `npm pack`，将生成的 `px-to-units-2.0.0.tgz` 复制到目标项目，在目标项目中运行以下命令。
+要在另一个项目中试用开发中的功能，在目标项目根目录运行以下命令。将 `../px-to-units` 换成本仓库在你电脑上的实际路径。源码更新后需要重新安装。
 
 ```sh
-npm install -D ./px-to-units-2.0.0.tgz
-npx px-to-units --help
+npm install -D --install-links ../px-to-units
 ```
+
+## VS Code 扩展
+
+在 CSS、SCSS、Less 或 HTML、Vue 的样式块中，悬停查看转换结果，选中样式或将光标放在尺寸上，按 `Ctrl+Alt+U`（macOS 用 `⌘+⌥+U`）即可转换。支持多光标、右键选择单位和命令面板整文档转换。默认保留细线，不自动保存。详见[扩展使用说明](https://github.com/liuguowei4/px-to-units/blob/v3.0.0/vscode/README.md)。
+
+使用 VS Code 1.96 或更高版本，下载 [PX to Units 0.1.0 安装包](https://github.com/liuguowei4/px-to-units/releases/download/v3.0.0/px-to-units-0.1.0.vsix)，在扩展视图的「…」菜单中选择「从 VSIX 安装」。无需另装 npm 包。
+
+如需自行构建，使用 Node.js 22.12 或更高版本，在仓库根目录执行以下命令。
+
+```sh
+npm ci
+npm ci --prefix vscode
+npm test
+npm --prefix vscode test
+npm run pack:vscode
+code --install-extension ./vscode/px-to-units-0.1.0.vsix
+```
+
+## Vite 插件
+
+从 v3.0.0 起，`px-to-units/vite` 支持 Vite 7 和 8。使用命令行或 Node.js API 时无需安装 Vite。
+
+在 Vite 项目中安装或升级到 v3。
+
+```sh
+npm install -D px-to-units@3
+```
+
+将 `pxToUnits()` 加入已有的 `vite.config.ts` 或 `vite.config.js`。
+
+```ts
+import { defineConfig } from 'vite'
+import pxToUnits from 'px-to-units/vite'
+
+export default defineConfig({
+    plugins: [
+        pxToUnits({
+            unit: 'vw',
+            width: 375,
+            precision: 2,
+            include: 'src/**',
+            exclude: '**/vendor/**'
+        })
+    ]
+})
+```
+
+启动开发服务器或执行生产构建，插件会自动处理引入的样式，源文件保持原样。例如在 `src/card.css` 中写入以下规则。
+
+```css
+/* 输入 */
+.card { width: 75px; border: 1px solid; }
+
+/* 转换后，压缩前 */
+.card { width: 20.00vw; border: 1px solid; }
+```
+
+只写 `pxToUnits()` 时，默认按 `1920px` 设计稿宽度转为 `vw`，保留四位小数。换算为 `rem` 可用 `pxToUnits({ unit: 'rem', base: 16 })`。
+
+| 配置 | 默认值 | 作用 |
+| --- | --- | --- |
+| `unit` | `'vw'` | 目标单位，见[换算规则](#换算规则) |
+| `width` / `height` | `1920` / `1080` | 设计稿宽高，单位为 px |
+| `base` | `16` | 1rem 对应的像素数 |
+| `precision` | `4` | 小数位数，取 0 到 10 的整数 |
+| `keepSmall` | `true` | 设为 `false` 时转换所有非零 px，包括 `1px` |
+| `include` / `exclude` | 全部样式入口，跳过 `node_modules` | 支持 glob、正则或两者组成的数组，排除优先 |
+
+### 样式处理范围
+
+- 支持普通 CSS、CSS Modules、`?inline` 和 Vue 组件样式。SCSS、Less 等先由 Vite 和项目中安装的预处理器编译为 CSS，再进行换算。已有的 PostCSS 配置仍然生效。
+- 路径过滤会去掉查询参数，相对 glob 以 Vite 的 `root` 为基准。Vue 的内联样式按 `.vue` 文件路径匹配。直接导入的 `node_modules` 样式和 `?raw` 原文请求会跳过。
+- Vite 会先合并 CSS 的 `@import`，合并的内容跟随入口一起转换。若想保留第三方样式的 px，请在 JS 或 TS 中单独导入该样式，并用 `exclude` 排除其入口。
 
 ## 命令行
 
@@ -81,7 +153,7 @@ npx px-to-units ./src --unit rem --base 16 --precision 3 --output ./dist
 
 也支持 `vi`、`vb` 和带 `s`、`l`、`d` 前缀的视口单位，例如 `dvh`。按水平书写模式，`vi` 用宽度，`vb` 用高度。百分比以给定宽度为基准，实际显示效果取决于 CSS 属性和容器尺寸。
 
-输入应为 UTF-8 编码的纯 CSS。工具只转换声明值中的尺寸，包括 CSS 变量、`calc()` 和 `var()` 的回退值。绝对值不超过 `1px` 的尺寸保持原样。选择器、字符串、注释、URL 和媒体查询条件不变。
+命令行和 Node.js API 接受 UTF-8 编码的纯 CSS。工具只转换声明值中的尺寸，包括 CSS 变量、`calc()` 和 `var()` 的回退值。默认保留绝对值不超过 `1px` 的尺寸。选择器、字符串、注释、URL 和媒体查询条件不变。
 
 ```css
 /* 输入 */
@@ -122,12 +194,13 @@ build().catch(console.error)
 
 ## 升级与兼容
 
-- v1.1 的包名为 `replace-px`，GitHub v2.0.0 发布的安装包使用 `px-convert-vw`。切换到 npm 包 `px-to-units@2.0.0` 时，请将代码中的导入改为 `require('px-to-units')`。
+- 从 v2 升级到 v3 时，原有 CLI 命令和 Node.js API 用法保持不变。使用 Vite 插件时请从 `px-to-units/vite` 导入。
+- 从旧包名 `replace-px` 或 `px-convert-vw` 迁移到 `px-to-units` 时，请将代码中的导入改为 `require('px-to-units')`。
 - 安装 `px-to-units` 后，原有脚本仍可使用命令行别名 `px-convert-vw`，源码仓库中仍可使用 `require('./')`。
 - 如果你曾通过 HTTPS 克隆旧仓库，可运行 `git remote set-url origin https://github.com/liuguowei4/px-to-units.git` 更新远程地址。
 - 无参数的 `npm run dev` 和 `node index.js` 继续读取仓库 `package.json` 的 `config`。带参数时按命令行选项执行，例如 `npm run dev -- src -u rem -o dist`。
 - 旧 API 的 `replace`、`divisor` 仍然可用。新代码建议搭配 `unit` 使用 `width`、`height` 或 `base`。
-- 在源码仓库运行 `npm test` 可执行转换、文件保护和命令行测试。
+- 在源码仓库运行 `npm test` 可执行转换、文件保护、命令行、网页和 Vite 开发与构建测试。
 
 ## 开发网页版
 

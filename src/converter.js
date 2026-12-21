@@ -39,10 +39,11 @@ function resolveOptions(options) {
     return { unit: target, reference, precision, keepSmall }
 }
 
-function transform(css, { reference, unit, precision, keepSmall = true }, from) {
+function convertRoot(root, { reference, unit, precision, keepSmall = true }, onChange) {
     const threshold = keepSmall ? 1 : 0
     let count = 0
-    function convertToken([type, raw, , , data]) {
+    function convertToken(token, decl) {
+        const [type, raw, , , data] = token
         if (type !== TokenType.Dimension || data.unit.toLowerCase() !== 'px' || Math.abs(data.value) <= threshold) {
             return raw
         }
@@ -54,28 +55,34 @@ function transform(css, { reference, unit, precision, keepSmall = true }, from) 
         // 例如 20px+30px 中的正号也起到分隔两个尺寸的作用。
         const plus = data.signCharacter === '+' ? '+' : ''
         count++
-        return `${plus}${result.toFixed(precision)}${unit}`
+        const value = `${plus}${result.toFixed(precision)}${unit}`
+        onChange?.(decl, token, value)
+        return value
     }
 
-    const root = postcss.parse(css, { map: false, from })
     root.walkDecls(decl => {
         // PostCSS 的标准化值可能丢失行内注释，优先使用原文。
         const raw = decl.raws.value?.raw ?? decl.value
-        decl.value = tokenize({ css: raw }).map(convertToken).join('')
+        decl.value = tokenize({ css: raw }).map(token => convertToken(token, decl)).join('')
     })
-    return { css: root.toString(), count }
+    return { root, count }
+}
+
+function parseAndConvert(css, settings, from) {
+    return convertRoot(postcss.parse(css, { map: false, from }), settings)
 }
 
 function convertCss(css, settings, from) {
-    return transform(css, settings, from).css
+    return parseAndConvert(css, settings, from).root.toString()
 }
 
 function convertWithStats(css, options = {}) {
-    return transform(css, resolveOptions(options))
+    const { root, count } = parseAndConvert(css, resolveOptions(options))
+    return { css: root.toString(), count }
 }
 
 function convert(css, options = {}) {
     return convertWithStats(css, options).css
 }
 
-module.exports = { convert, convertWithStats, convertCss, resolveOptions }
+module.exports = { convert, convertWithStats, convertCss, resolveOptions, parseAndConvert, convertRoot }

@@ -1,8 +1,19 @@
 {
   "name": "px-to-units",
-  "version": "2.0.0",
-  "description": "批量将 CSS 中的 px 转为 vw、vh、rem 等单位，支持命令行和 Node.js API",
+  "version": "3.0.0",
+  "description": "将 CSS 中的 px 转为 vw、vh、rem 等单位，支持批量转换、命令行、Node.js API 和 Vite 插件",
   "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./vite": {
+      "types": "./vite.d.ts",
+      "default": "./vite.js"
+    },
+    "./package.json": "./package.json",
+    "./example.css": "./example.css",
+    "./*.js": "./*.js",
+    "./*": "./*.js"
+  },
   "bin": {
     "px-to-units": "bin/cli.js",
     "px-convert-vw": "bin/cli.js"
@@ -11,6 +22,8 @@
     "bin/",
     "src/",
     "index.js",
+    "vite.js",
+    "vite.d.ts",
     "example.css"
   ],
   "engines": {
@@ -19,7 +32,9 @@
   "scripts": {
     "test": "node --test",
     "dev": "node index.js",
-    "build:web": "node scripts/build-web.mjs"
+    "build:web": "node scripts/build-web.mjs",
+    "build:vscode": "npm --prefix vscode run build",
+    "pack:vscode": "npm --prefix vscode run package"
   },
   "config": {
     "path": "example.css",
@@ -30,10 +45,19 @@
     "@csstools/css-tokenizer": "^4.0.3",
     "postcss": "^8.5.35"
   },
+  "peerDependencies": {
+    "vite": "^7.0.0 || ^8.0.0"
+  },
+  "peerDependenciesMeta": {
+    "vite": {
+      "optional": true
+    }
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/liuguowei4/px-to-units.git"
   },
+  "homepage": "https://liuguowei4.github.io/px-to-units/",
   "keywords": [
     "css",
     "px",
@@ -41,6 +65,7 @@
     "vh",
     "rem",
     "cli",
+    "vite-plugin",
     "postcss"
   ],
   "author": "GuoWeiLiu",
@@ -54,6 +79,7 @@
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@fontsource-variable/space-grotesk": "^5.3.1",
     "@lezer/highlight": "^1.2.5",
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "vite": "^8.4.4"
   }
 }

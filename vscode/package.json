@@ -1,0 +1,196 @@
+{
+  "name": "px-to-units",
+  "displayName": "PX to Units",
+  "description": "在样式中预览和转换 px 尺寸，支持多选区、多光标、快捷键和自定义设计稿尺寸。",
+  "version": "0.1.0",
+  "publisher": "liuguowei4",
+  "private": true,
+  "license": "ISC",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/liuguowei4/px-to-units.git",
+    "directory": "vscode"
+  },
+  "homepage": "https://liuguowei4.github.io/px-to-units/",
+  "engines": {
+    "vscode": "^1.96.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "CSS",
+    "px",
+    "vw",
+    "rem",
+    "viewport"
+  ],
+  "icon": "dist/icon.png",
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:css",
+    "onLanguage:scss",
+    "onLanguage:less",
+    "onLanguage:html",
+    "onLanguage:vue"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": {
+      "supported": true
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "pxToUnits.convert",
+        "title": "转换选区或光标处的 px",
+        "category": "PX to Units",
+        "enablement": "!editorReadonly && editorLangId =~ /^(css|scss|less|html|vue)$/"
+      },
+      {
+        "command": "pxToUnits.convertAs",
+        "title": "选择目标单位并转换…",
+        "category": "PX to Units",
+        "enablement": "!editorReadonly && editorLangId =~ /^(css|scss|less|html|vue)$/"
+      },
+      {
+        "command": "pxToUnits.convertDocument",
+        "title": "转换文档中的所有 px",
+        "category": "PX to Units",
+        "enablement": "!editorReadonly && editorLangId =~ /^(css|scss|less|html|vue)$/"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "pxToUnits.convert",
+        "key": "ctrl+alt+u",
+        "mac": "cmd+alt+u",
+        "when": "editorTextFocus && !editorReadonly && editorLangId =~ /^(css|scss|less|html|vue)$/"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "pxToUnits.convert",
+          "when": "!editorReadonly && editorLangId =~ /^(css|scss|less|html|vue)$/",
+          "group": "1_modification@1"
+        },
+        {
+          "command": "pxToUnits.convertAs",
+          "when": "!editorReadonly && editorLangId =~ /^(css|scss|less|html|vue)$/",
+          "group": "1_modification@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "pxToUnits.convert",
+          "when": "editorLangId =~ /^(css|scss|less|html|vue)$/"
+        },
+        {
+          "command": "pxToUnits.convertAs",
+          "when": "editorLangId =~ /^(css|scss|less|html|vue)$/"
+        },
+        {
+          "command": "pxToUnits.convertDocument",
+          "when": "editorLangId =~ /^(css|scss|less|html|vue)$/"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "PX to Units",
+      "properties": {
+        "pxToUnits.unit": {
+          "type": "string",
+          "enum": [
+            "vw",
+            "vh",
+            "rem",
+            "vmin",
+            "vmax",
+            "%",
+            "vi",
+            "vb",
+            "svw",
+            "svh",
+            "svmin",
+            "svmax",
+            "svi",
+            "svb",
+            "lvw",
+            "lvh",
+            "lvmin",
+            "lvmax",
+            "lvi",
+            "lvb",
+            "dvw",
+            "dvh",
+            "dvmin",
+            "dvmax",
+            "dvi",
+            "dvb"
+          ],
+          "default": "vw",
+          "description": "快捷转换和悬浮预览使用的默认单位。",
+          "scope": "resource"
+        },
+        "pxToUnits.width": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1920,
+          "description": "设计稿宽度，单位为 px。百分比也按该宽度换算。",
+          "scope": "resource"
+        },
+        "pxToUnits.height": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1080,
+          "description": "设计稿高度，单位为 px。",
+          "scope": "resource"
+        },
+        "pxToUnits.base": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 16,
+          "description": "1rem 对应的根字号，单位为 px。",
+          "scope": "resource"
+        },
+        "pxToUnits.precision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10,
+          "default": 4,
+          "description": "转换结果保留的小数位数。",
+          "scope": "resource"
+        },
+        "pxToUnits.keepSmall": {
+          "type": "boolean",
+          "default": true,
+          "description": "保留绝对值不超过 1px 的尺寸。关闭后仍然保留零值。",
+          "scope": "resource"
+        },
+        "pxToUnits.hover": {
+          "type": "boolean",
+          "default": true,
+          "description": "鼠标悬停在 px 尺寸上时显示换算结果。",
+          "scope": "resource"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "vscode:prepublish": "npm run build",
+    "package": "vsce package --no-dependencies",
+    "test": "node --test check/document.cjs check/actions.cjs"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "2.6.2",
+    "@vscode/vsce": "4.1.1",
+    "htmlparser2": "^10.0.0",
+    "postcss-less": "^9.0.0",
+    "postcss-scss": "^4.0.9"
+  }
+}
