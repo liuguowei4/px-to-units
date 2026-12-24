@@ -2,7 +2,7 @@
   "name": "px-to-units-vscode",
   "displayName": "PX to Units",
   "description": "在样式中预览和转换 px 尺寸，支持多选区、多光标、快捷键和自定义设计稿尺寸。",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "liuguowei4",
   "private": true,
   "license": "ISC",
@@ -162,7 +162,7 @@
           "minimum": 0,
           "maximum": 10,
           "default": 4,
-          "description": "转换结果保留的小数位数。",
+          "description": "转换结果保留的小数位数。非零尺寸若会舍入为零，将保留原值。",
           "scope": "resource"
         },
         "pxToUnits.keepSmall": {

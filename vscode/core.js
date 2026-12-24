@@ -16,7 +16,7 @@ function sourceOffset(value, offset) {
 function analyze(css, options = {}, parse = postcss.parse) {
     const items = []
     const root = parse(css, { map: false })
-    convertRoot(root, resolveOptions(options), (decl, token, value) => {
+    function collect(decl, token, value, warning) {
         const [, raw, offset] = token
         // PostCSS 去掉 BOM，并把旧式属性前缀 _ 和 * 移到 raws.before。
         const bom = decl.source.input.hasBOM ? 1 : 0
@@ -24,8 +24,13 @@ function analyze(css, options = {}, parse = postcss.parse) {
         const propStart = decl.source.start.offset + bom + prefix
         const start = propStart + decl.prop.length + decl.raws.between.length + sourceOffset(decl.raws.value, offset)
         if (!css.startsWith(raw, start)) throw new Error('无法定位原始 CSS 尺寸')
-        items.push({ start, end: start + raw.length, raw, value })
-    })
+        const item = { start, end: start + raw.length, raw, value }
+        if (warning) item.warning = warning
+        items.push(item)
+    }
+    // 编辑器预览也需要定位被保留的值，切换单位后它们可能可以转换。
+    const onSkip = options.includeSkipped ? (decl, token, warning) => collect(decl, token, token[1], warning) : undefined
+    convertRoot(root, resolveOptions(options), collect, onSkip)
     return items
 }
 

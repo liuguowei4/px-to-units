@@ -39,3 +39,14 @@ test('多行声明中的 // 注释不会导致后续尺寸错位', () => {
         assert.deepEqual(items.map(item => css.slice(item.start, item.end)), ['12px', '24px', '72px'])
     }
 })
+
+test('可同时定位 Vue 中保留的百分比边框和实际转换的宽度', () => {
+    const source = '📐<style lang="scss">.a{border:8px solid}</style>\r\n<style>.b{width:48px}</style>'
+    const options = { unit: '%' }
+    assert.deepEqual(analyzeDocument(source, 'vue', options).map(item => item.value), ['2.5000%'])
+    const [border, width] = analyzeDocument(source, 'vue', { ...options, includeSkipped: true })
+    assert.equal(border.warning.code, 'UNSUPPORTED_PERCENTAGE')
+    assert.equal(source.slice(border.start, border.end), '8px')
+    assert.equal(width.warning, undefined)
+    assert.equal(source.slice(width.start, width.end), '48px')
+})

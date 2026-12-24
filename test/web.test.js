@@ -37,3 +37,22 @@ test('网页语法错误包含位置和原因，不返回可复制的结果', ()
     assert.equal(error.message, 'Unclosed block')
     assert.equal(css, undefined)
 })
+
+test('网页百分比保留受保护的属性，单值和参考公式可正常试算', () => {
+    const options = { unit: '%', width: 400, precision: 1 }
+    assert.equal(runWorker('80px', options).css, '20.0%')
+    const result = runWorker('.card{width:80px;border:2px solid}', options)
+    assert.equal(result.formula, '100px ≈ 25.0%')
+    assert.equal(result.css, '.card{width:20.0%;border:2px solid}')
+    assert.equal(result.count, 1)
+    assert.equal(result.warnings.UNSUPPORTED_PERCENTAGE, 1)
+    assert.equal(result.warnings.ROUNDED_TO_ZERO, 0)
+})
+
+test('网页仅为输入计数，低精度时隐藏会导致归零的参考式', () => {
+    const result = runWorker('-4px', { width: 50000, precision: 0 })
+    assert.equal(result.css, '-4px')
+    assert.equal(result.formula, '')
+    assert.equal(result.count, 0)
+    assert.equal(result.warnings.ROUNDED_TO_ZERO, 1)
+})

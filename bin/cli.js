@@ -3,6 +3,7 @@ const fs = require('node:fs/promises')
 const { parseArgs } = require('node:util')
 const { convertFile, convertDirectory } = require('../src/files')
 const { name, version } = require('../package.json')
+const warningLimit = 10
 
 const help = `${name} ${version}
 
@@ -16,6 +17,8 @@ const help = `${name} ${version}
       --height <像素>     设计稿高度，默认 1080
   -b, --base <像素>       rem 对应的根字号，默认 16
   -p, --precision <位数>  保留 0 到 10 位小数，默认 4
+      --keep-small        保留绝对值不超过 1px 的尺寸（默认）
+      --no-keep-small     也转换非零的细小尺寸，保留 0px
   -h, --help              查看帮助
   -v, --version           查看版本
 
@@ -23,8 +26,10 @@ const help = `${name} ${version}
   ${name} style.css --width 375
   ${name} ./src --output ./dist --unit vh --height 900
   ${name} ./src -u rem -b 16 -p 3
+  ${name} style.css -u rem --no-keep-small
 
-目录会递归转换 .css 文件，保留子目录和文件名。`
+目录会递归转换 .css 文件，保留子目录和文件名。
+遇到不支持百分比或会舍入为零的尺寸时，保留原值并向标准错误输出前 ${warningLimit} 条警告。`
 
 function parseOptions(args) {
     const { values, positionals } = parseArgs({
@@ -37,6 +42,8 @@ function parseOptions(args) {
             height: { type: 'string' },
             base: { type: 'string', short: 'b' },
             precision: { type: 'string', short: 'p' },
+            'keep-small': { type: 'boolean' },
+            'no-keep-small': { type: 'boolean' },
             help: { type: 'boolean', short: 'h' },
             version: { type: 'boolean', short: 'v' }
         }
@@ -48,14 +55,25 @@ function parseOptions(args) {
     if (positionals.length !== 1 || !positionals[0].trim()) {
         throw new Error(`请指定一个 CSS 文件或目录。运行 ${name} --help 查看用法。`)
     }
-    return { path: positionals[0], ...values }
+    const { 'keep-small': keep, 'no-keep-small': convertSmall, ...options } = values
+    if (keep && convertSmall) {
+        throw new Error('--keep-small 和 --no-keep-small 不能同时使用')
+    }
+    return { path: positionals[0], ...options, keepSmall: !convertSmall }
 }
 
 async function run(defaultConfig) {
+    let warningCount = 0
     try {
         const args = process.argv.slice(2)
-        const options = !args.length && defaultConfig ? defaultConfig : parseOptions(args)
-        if (!options) return
+        const config = !args.length && defaultConfig ? defaultConfig : parseOptions(args)
+        if (!config) return
+        const options = {
+            ...config,
+            onWarning({ file = config.path, line, column, message }) {
+                if (++warningCount <= warningLimit) console.error(`警告 ${file}:${line}:${column} ${message}`)
+            }
+        }
         const input = await fs.stat(options.path)
         if (input.isDirectory()) {
             const outputs = await convertDirectory(options)
@@ -73,6 +91,8 @@ async function run(defaultConfig) {
             : error.message
         console.error(`转换失败：${message}`)
         process.exitCode = 1
+    } finally {
+        if (warningCount > warningLimit) console.error(`另有 ${warningCount - warningLimit} 条警告未显示。`)
     }
 }
 

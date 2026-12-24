@@ -58,3 +58,22 @@ test('在初始化时校验转换选项，解析错误包含样式路径和位�
         name: 'CssSyntaxError', file: /bad\.css$/, line: 2, column: 1
     })
 })
+
+test('Vite 对整个模块只报告一次默认警告，全跳过时不生成转换结果', () => {
+    const messages = []
+    const context = { warn: (...args) => messages.push(args) }
+    const plugin = pxToUnits({ unit: '%' })
+    assert.equal(plugin.transform.call(context, 'a{\n  border: 2px solid; outline: 3px solid}', '/src/a.css'), null)
+    assert.equal(messages.length, 1)
+    assert.match(messages[0][0], /百分比.*另有 1 处/)
+    assert.deepEqual(messages[0][1], { line: 2, column: 10 })
+})
+
+test('Vite 自定义 onWarning 接收每个位置，不重复打印默认提示', () => {
+    const warnings = []
+    const plugin = pxToUnits({ precision: 0, onWarning: warning => warnings.push(warning) })
+    const { code } = plugin.transform.call({ warn: assert.fail }, 'a{margin:2px -4px 96px}', '/src/a.css?direct')
+    assert.equal(code, 'a{margin:2px -4px 5vw}')
+    assert.deepEqual(warnings.map(w => w.value), ['2px', '-4px'])
+    assert.ok(warnings.every(w => w.code === 'ROUNDED_TO_ZERO' && w.file.endsWith('a.css')))
+})

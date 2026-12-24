@@ -104,7 +104,11 @@ worker.onmessage = ({ data }) => {
         return
     }
     updateOutput(data.css)
-    showStatus(`已转换 ${data.count} 处`, 'success')
+    const { UNSUPPORTED_PERCENTAGE: percent, ROUNDED_TO_ZERO: zero } = data.warnings
+    const summary = [`已转换 ${data.count} 处`]
+    if (percent) summary.push(`${percent} 处跳过百分比换算`)
+    if (zero) summary.push(`${zero} 处为避免归零保留了原值，可提高精度`)
+    showStatus(summary.join(' · '), percent || zero ? 'warning' : 'success')
     byId('formula').textContent = data.formula
 }
 worker.onerror = () => {

@@ -181,6 +181,8 @@ h2 .icon { width: 19px; height: 19px; color: var(--blue); stroke-width: 2.1 }
 #status { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; color: var(--text) }
 #status::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--muted) }
 #status[data-state=success]::before { background: var(--green); box-shadow: 0 0 0 3px #38ce9520 }
+#status[data-state=warning]::before { background: #dc8b12; box-shadow: 0 0 0 3px #dc8b1226 }
+.result .status { flex-wrap: wrap; row-gap: 4px }
 #status[data-state=error] { color: var(--danger) }
 #status[data-state=error]::before { background: var(--danger) }
 #formula { font-family: var(--mono); color: var(--text); overflow-wrap: anywhere }

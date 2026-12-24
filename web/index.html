@@ -137,7 +137,8 @@
         <dt>rem</dt><dd>像素值 ÷ 根字号</dd>
         <dt>vmin / vmax</dt><dd>像素值 ÷ 设计稿短边或长边 × 100</dd>
       </dl>
-      <p>百分比的实际显示尺寸取决于属性和容器。开启「保留细线」会跳过绝对值不超过 1px 的尺寸，0px 始终保留。</p>
+      <p>百分比只换算宽高、间距、定位等可识别的布局尺寸。边框线宽、阴影、字号和自定义属性等保留原值。百分比的实际显示尺寸取决于属性和容器。</p>
+      <p>开启「保留细线」会跳过绝对值不超过 1px 的尺寸，0px 始终保留。若非零尺寸会舍入为零，工具会保留原值。增大小数位数即可提高精度。</p>
       <h3>获取结果</h3>
       <p>语法无误时，可复制结果或另存 CSS 文件。选择器、媒体查询条件、注释、字符串和图片地址不参与转换。</p>
       <a href="https://github.com/liuguowei4/px-to-units#readme" target="_blank" rel="noopener noreferrer">查看命令行和批量转换说明 <svg class="icon i-external" aria-hidden="true"><use href="#ic-external"/></svg></a>

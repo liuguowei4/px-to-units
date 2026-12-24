@@ -1,7 +1,7 @@
 const vscode = require('vscode')
-const { convert, resolveOptions } = require('../src/converter')
+const { resolveOptions } = require('../src/converter')
 const { analyzeDocument } = require('./document')
-const { selectEdits } = require('./core')
+const { analyze, selectEdits } = require('./core')
 
 const languages = ['css', 'scss', 'less', 'html', 'vue']
 const cache = new WeakMap()
@@ -16,7 +16,7 @@ function inspect(document, options) {
     const key = JSON.stringify([document.version, document.languageId, options])
     const previous = cache.get(document)
     if (previous?.key === key) return previous.items
-    const items = analyzeDocument(document.getText(), document.languageId, options)
+    const items = analyzeDocument(document.getText(), document.languageId, { ...options, includeSkipped: true })
     cache.set(document, { key, items })
     return items
 }
@@ -25,8 +25,21 @@ function rangeFor(document, item) {
     return new vscode.Range(document.positionAt(item.start), document.positionAt(item.end))
 }
 
-function preview(raw, options, unit) {
-    return convert('x:' + raw, { ...options, unit }).slice(2)
+function unitChoice(document, first, options, unit) {
+    let item = first
+    let detail
+    if (unit !== options.unit) {
+        // 百分比需要原属性和函数上下文。其余单位只试算首个值，避免反复解析整篇文档。
+        if (unit === '%') {
+            item = inspect(document, { ...options, unit }).find(candidate => candidate.start === first.start)
+        } else {
+            item = analyze('width:' + first.raw, { ...options, unit, includeSkipped: true })[0]
+            if (item?.warning) detail = '按当前精度会舍入为零。请提高小数精度。'
+        }
+    }
+    if (!item) return { label: unit, description: '首个尺寸无法预览' }
+    if (item.warning) return { label: unit, description: '保留 ' + first.raw, detail: detail ?? item.warning.message }
+    return { label: unit, description: first.raw + ' → ' + item.value }
 }
 
 function provideHover(document, position, token) {
@@ -38,7 +51,7 @@ function provideHover(document, position, token) {
         if (!item) return
         const { unit, reference } = resolveOptions(options)
         const text = new vscode.MarkdownString('**PX to Units**\n\n')
-        text.appendText(item.raw + ' → ' + item.value)
+        text.appendText(item.warning ? item.warning.message : item.raw + ' → ' + item.value)
         text.appendMarkdown('\n\n')
         text.appendText((unit === 'rem' ? '根字号 ' : '换算基准 ') + reference + 'px')
         return new vscode.Hover(text, rangeFor(document, item))
@@ -63,22 +76,18 @@ async function convertEditor(mode) {
     const options = getOptions(document)
     try {
         const all = inspect(document, options)
-        let edits = mode === 'document' ? all : selectEdits(all, ranges)
-        if (!edits.length) {
+        let candidates = mode === 'document' ? all : selectEdits(all, ranges)
+        if (!candidates.length) {
             const hint = mode === 'document' ? '文档中没有可转换的 px。' : '请选中完整的 px 尺寸或把光标放在尺寸上。'
             vscode.window.setStatusBarMessage('PX to Units · ' + hint + (options.keepSmall ? '当前保留 ≤ 1px 的细线。' : ''), 4000)
             return
         }
         if (mode === 'choose') {
             const units = new Set([options.unit, 'vw', 'vh', 'rem', 'vmin', 'vmax', '%'])
-            const first = edits[0].raw
-            const choices = Array.from(units, unit => ({
-                label: unit,
-                description: first + ' → ' + preview(first, options, unit)
-            }))
+            const choices = Array.from(units, unit => unitChoice(document, candidates[0], options, unit))
             const choice = await vscode.window.showQuickPick(choices, {
-                title: 'PX to Units · 转换 ' + edits.length + ' 处尺寸',
-                placeHolder: '选择本次使用的单位，默认设置保持不变'
+                title: 'PX to Units · 选中 ' + candidates.length + ' 处尺寸',
+                placeHolder: '预览首个尺寸，选择本次使用的单位'
             })
             if (!choice) return
             if (editor !== vscode.window.activeTextEditor || document.version !== version ||
@@ -86,15 +95,25 @@ async function convertEditor(mode) {
                 vscode.window.setStatusBarMessage('PX to Units · 文档或选区已改变，请重新转换。', 4000)
                 return
             }
-            options.unit = choice.label
-            edits = selectEdits(inspect(document, options), ranges)
+            if (choice.label !== options.unit) {
+                options.unit = choice.label
+                candidates = selectEdits(inspect(document, options), ranges)
+            }
+        }
+        const edits = candidates.filter(item => !item.warning)
+        const skipped = candidates.length - edits.length
+        const notice = skipped ? '保留 ' + skipped + ' 处 · ' + candidates.find(item => item.warning).warning.message : ''
+        if (!edits.length) {
+            vscode.window.setStatusBarMessage('PX to Units · ' + (notice || '没有可转换的 px。'), 5000)
+            return
         }
         // 文档中只替换实际命中的尺寸，所有选区组成一次可撤销的编辑。
         const ok = await editor.edit(builder => {
             for (const item of edits) builder.replace(rangeFor(document, item), item.value)
         }, { undoStopBefore: true, undoStopAfter: true })
         if (!ok) throw new Error('编辑器未应用更改，请检查文档是否只读或已发生变化。')
-        vscode.window.setStatusBarMessage('PX to Units · 已将 ' + edits.length + ' 处尺寸转换为 ' + options.unit, 3000)
+        const summary = 'PX to Units · 已将 ' + edits.length + ' 处尺寸转换为 ' + options.unit
+        vscode.window.setStatusBarMessage(skipped ? summary + ' · ' + notice : summary, skipped ? 5000 : 3000)
     } catch (error) {
         const location = error.line ? '第 ' + error.line + ' 行 · ' : ''
         vscode.window.showErrorMessage('PX to Units · ' + location + (error.reason || error.message))

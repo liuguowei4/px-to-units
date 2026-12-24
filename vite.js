@@ -22,7 +22,19 @@ function pxToUnits(options = {}) {
             // CSS 转义也能拼出 px，例如 32p\78。
             if (!/px|\\/i.test(code)) return null
 
-            const { root, count } = parseAndConvert(code, settings, file)
+            // 默认每个模块只提示一次。指定 onWarning 时由调用方处理每个位置。
+            let firstWarning
+            let skipped = 0
+            const onWarning = settings.onWarning ?? (warning => {
+                firstWarning ??= warning
+                skipped++
+            })
+            const { root, count } = parseAndConvert(code, { ...settings, onWarning }, file)
+            if (firstWarning) {
+                const { message, line, column } = firstWarning
+                const rest = skipped > 1 ? ` 另有 ${skipped - 1} 处保留原值。` : ''
+                this?.warn?.(message + rest, { line, column: column - 1 })
+            }
             if (!count) return null
 
             const result = root.toResult({

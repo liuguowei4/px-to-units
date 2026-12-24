@@ -4,7 +4,7 @@
 
 **[打开在线转换器](https://liuguowei4.github.io/px-to-units/)** · 无需安装，可输入单个尺寸、粘贴 CSS 或拖入一个 CSS 文件，实时查看、复制和下载结果。代码仅在浏览器本地处理。
 
-网页版复用命令行的换算规则，提供六种常用目标单位。默认保留绝对值不超过 `1px` 的细线，关闭「保留细线」后会转换所有非零尺寸。需要批量处理目录时请使用下方命令行工具。
+网页版复用命令行的换算规则，提供六种常用目标单位。默认保留绝对值不超过 `1px` 的细线，关闭「保留细线」后也会尝试转换这些尺寸。需要批量处理目录时请使用下方命令行工具。
 
 ## 快速开始
 
@@ -46,7 +46,7 @@ code --install-extension liuguowei4.px-to-units-vscode
 
 若已手动安装旧扩展 `liuguowei4.px-to-units`，请先将其卸载，避免命令冲突。已有的 `pxToUnits.*` 设置可继续使用。
 
-如需离线安装，下载 [PX to Units 0.1.0 安装包](https://github.com/liuguowei4/px-to-units/releases/download/v3.0.0/px-to-units-vscode-0.1.0.vsix)，在扩展视图的「…」菜单中选择「从 VSIX 安装」。
+如需离线安装，在 [GitHub Releases](https://github.com/liuguowei4/px-to-units/releases) 下载文件名以 `px-to-units-vscode-` 开头的 VSIX，在扩展视图的「…」菜单中选择「从 VSIX 安装」。
 
 如需自行构建，使用 Node.js 22.12 或更高版本，在仓库根目录执行以下命令。
 
@@ -54,9 +54,10 @@ code --install-extension liuguowei4.px-to-units-vscode
 npm ci
 npm ci --prefix vscode
 npm test
+npm run typecheck
 npm --prefix vscode test
 npm run pack:vscode
-code --install-extension ./vscode/px-to-units-vscode-0.1.0.vsix
+code --install-extension ./vscode/px-to-units-vscode-0.1.1.vsix
 ```
 
 ## Vite 插件
@@ -106,7 +107,8 @@ export default defineConfig({
 | `width` / `height` | `1920` / `1080` | 设计稿宽高，单位为 px |
 | `base` | `16` | 1rem 对应的像素数 |
 | `precision` | `4` | 小数位数，取 0 到 10 的整数 |
-| `keepSmall` | `true` | 设为 `false` 时转换所有非零 px，包括 `1px` |
+| `keepSmall` | `true` | 设为 `false` 时也尝试转换细线，零值保持原样 |
+| `onWarning` | 每个模块提示一次 | 设置回调以逐个接收[转换提示](#转换保护)，替代默认提示 |
 | `include` / `exclude` | 全部样式入口，跳过 `node_modules` | 支持 glob、正则或两者组成的数组，排除优先 |
 
 ### 样式处理范围
@@ -126,6 +128,9 @@ npx px-to-units card.css --unit vh --height 900 --output dist/card.css
 
 # 整个目录转 rem，保留三位小数
 npx px-to-units ./src --unit rem --base 16 --precision 3 --output ./dist
+
+# 连同 1px 和 0.5px 一起转为 rem
+npx px-to-units style.css --unit rem --no-keep-small
 ```
 
 每次提供一个文件或目录，选择一种目标单位。路径相对于命令运行目录，含空格的路径请加引号。
@@ -137,6 +142,8 @@ npx px-to-units ./src --unit rem --base 16 --precision 3 --output ./dist
 | `--height` | `1080` | 设计稿高度，单位为 px |
 | `-b, --base` | `16` | 1rem 对应的根字号，单位为 px |
 | `-p, --precision` | `4` | 保留的小数位数，可取 0 到 10 的整数 |
+| `--keep-small` | 开启 | 保留绝对值不超过 1px 的尺寸 |
+| `--no-keep-small` | 关闭 | 也尝试转换细线，不能与 `--keep-small` 同时使用 |
 | `-o, --output` | 自动生成 | 单文件指定目标文件名，目录指定目标目录 |
 | `-h, --help` | | 查看帮助 |
 | `-v, --version` | | 查看版本 |
@@ -181,6 +188,15 @@ npx px-to-units ./src --unit rem --base 16 --precision 3 --output ./dist
 }
 ```
 
+### 转换保护
+
+从 v3.1.0 起，以下两种情况会保留原始尺寸，并从已转换数量中排除。VS Code 扩展从 0.1.1 起采用同样的规则。
+
+- **百分比换算**仅处理可识别的布局属性，包括宽高及其上下限、内外边距、定位偏移、间隙、圆角、网格轨道、背景尺寸和位置、二维平移等。允许这些上下文中的 `calc()`、`min()`、`max()`、`clamp()` 和 `var()` 回退值等。边框线宽、阴影、字号、行高、自定义属性定义及未识别的函数保留原值。即使 CSS 允许百分比，实际参照尺寸也可能与设计稿宽度不同。
+- **舍入保护**适用于全部目标单位。默认宽度下，`8px` 保留零位小数时会变成 `0vw`，因此工具保留 `8px`。把精度调到两位即可得到 `0.42vw`。关闭细线保护仍会保留零值和会舍入为零的尺寸。
+
+命令行将前 10 条提示和省略数量写入标准错误流，附带文件路径与行列号。提示不影响成功退出。网页会汇总保留原因，VS Code 可悬停查看详情。
+
 ## Node.js API
 
 ```js
@@ -200,6 +216,28 @@ build().catch(console.error)
 
 `convert` 同步返回 CSS 字符串。`convertFile` 返回输出路径，`convertDirectory` 返回输出文件的绝对路径数组，两个文件方法均为异步函数。
 
+### TypeScript 和转换提示
+
+包内提供 `Unit`、`ConvertOptions`、`FileOptions` 和 `ConversionWarning` 类型。三个 Node.js 方法均可通过 `onWarning` 逐个接收提示，省略回调时保持静默。行列号从 1 开始，文件转换时还提供 `file`。按设置跳过的细线和零值不会产生提示。
+
+```ts
+import { convert, type ConvertOptions } from 'px-to-units'
+
+const options: ConvertOptions = {
+    unit: '%',
+    width: 375,
+    precision: 2,
+    onWarning({ code, line, column, message }) {
+        console.warn(code, line, column, message)
+    }
+}
+
+convert('.card { width: 75px; border: 2px solid; }', options)
+// .card { width: 20.00%; border: 2px solid; }
+```
+
+`UNSUPPORTED_PERCENTAGE` 表示该位置不在百分比换算范围内，`ROUNDED_TO_ZERO` 表示转换会导致非零值归零。
+
 ## 升级与兼容
 
 - 从 v2 升级到 v3 时，原有 CLI 命令和 Node.js API 用法保持不变。使用 Vite 插件时请从 `px-to-units/vite` 导入。
@@ -208,7 +246,7 @@ build().catch(console.error)
 - 如果你曾通过 HTTPS 克隆旧仓库，可运行 `git remote set-url origin https://github.com/liuguowei4/px-to-units.git` 更新远程地址。
 - 无参数的 `npm run dev` 和 `node index.js` 继续读取仓库 `package.json` 的 `config`。带参数时按命令行选项执行，例如 `npm run dev -- src -u rem -o dist`。
 - 旧 API 的 `replace`、`divisor` 仍然可用。新代码建议搭配 `unit` 使用 `width`、`height` 或 `base`。
-- 在源码仓库运行 `npm test` 可执行转换、文件保护、命令行、网页和 Vite 开发与构建测试。
+- 在源码仓库运行 `npm test` 可执行转换、文件保护、命令行、网页和 Vite 开发与构建测试。运行 `npm run typecheck` 可验证 CommonJS 和 ESM 的类型声明。
 
 ## 开发网页版
 

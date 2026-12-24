@@ -1,5 +1,6 @@
 const postcss = require('postcss')
 const { tokenize, TokenType } = require('@csstools/css-tokenizer')
+const { percentageGuard } = require('./percentage')
 
 function parseNumber(value) {
     return typeof value === 'string' && value.trim() ? Number(value) : value
@@ -25,6 +26,10 @@ function resolveOptions(options) {
     if (typeof keepSmall !== 'boolean') {
         throw new TypeError('keepSmall 必须是布尔值')
     }
+    const { onWarning } = options
+    if (onWarning !== undefined && typeof onWarning !== 'function') {
+        throw new TypeError('onWarning 必须是函数')
+    }
 
     // v1.1 中 divisor 是所有视口单位共用的设计尺寸。
     const legacy = divisor === undefined ? undefined : positive(divisor, 'divisor')
@@ -36,26 +41,48 @@ function resolveOptions(options) {
     const target = unit.toLowerCase()
     const sizes = { vw: w, vi: w, vh: h, vb: h, vmin: Math.min(w, h), vmax: Math.max(w, h), '%': w, rem: font }
     const reference = sizes[target.replace(/^[sld](?=v)/, '')]
-    return { unit: target, reference, precision, keepSmall }
+    return { unit: target, reference, precision, keepSmall, onWarning }
 }
 
-function convertRoot(root, { reference, unit, precision, keepSmall = true }, onChange) {
+function convertRoot(root, { reference, unit, precision, keepSmall = true, onWarning }, onChange, onSkip) {
     const threshold = keepSmall ? 1 : 0
     let count = 0
-    function convertToken(token, decl) {
+
+    function preserve(decl, token, code) {
+        const [, value, offset] = token
+        if (!onWarning && !onSkip) return value
+        const { input, start } = decl.source
+        const property = decl.prop
+        // PostCSS 将旧式 _ 和 * 前缀移入 raws.before，偏移量仍从前缀算起。
+        const prefix = /[_*]$/.test(decl.raws.before) ? 1 : 0
+        const position = input.fromOffset(start.offset + prefix + property.length + decl.raws.between.length + offset)
+        const message = code === 'ROUNDED_TO_ZERO'
+            ? `${property} 中的 ${value} 会舍入为零，已保留原值。请提高小数精度。`
+            : `${property} 中的 ${value} 未参与百分比换算，已保留原值。`
+        const warning = { code, message, property, value, unit, line: position.line, column: position.col }
+        if (input.file) warning.file = input.file
+        onWarning?.(warning)
+        onSkip?.(decl, token, warning)
+        return value
+    }
+
+    function convertToken(token, decl, allowed) {
         const [type, raw, , , data] = token
         if (type !== TokenType.Dimension || data.unit.toLowerCase() !== 'px' || Math.abs(data.value) <= threshold) {
             return raw
         }
+        if (allowed === false) return preserve(decl, token, 'UNSUPPORTED_PERCENTAGE')
 
         const result = data.value / reference * (unit === 'rem' ? 1 : 100)
         if (!Number.isFinite(result)) {
             throw new RangeError(`转换结果超出数值范围：${raw}`)
         }
+        const rounded = result.toFixed(precision)
+        if (Number(rounded) === 0) return preserve(decl, token, 'ROUNDED_TO_ZERO')
         // 例如 20px+30px 中的正号也起到分隔两个尺寸的作用。
         const plus = data.signCharacter === '+' ? '+' : ''
         count++
-        const value = `${plus}${result.toFixed(precision)}${unit}`
+        const value = `${plus}${rounded}${unit}`
         onChange?.(decl, token, value)
         return value
     }
@@ -63,7 +90,8 @@ function convertRoot(root, { reference, unit, precision, keepSmall = true }, onC
     root.walkDecls(decl => {
         // PostCSS 的标准化值可能丢失行内注释，优先使用原文。
         const raw = decl.raws.value?.raw ?? decl.value
-        decl.value = tokenize({ css: raw }).map(token => convertToken(token, decl)).join('')
+        const allowed = unit === '%' ? percentageGuard(decl.prop) : undefined
+        decl.value = tokenize({ css: raw }).map(token => convertToken(token, decl, allowed?.(token))).join('')
     })
     return { root, count }
 }

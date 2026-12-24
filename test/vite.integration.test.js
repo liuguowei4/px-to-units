@@ -52,6 +52,27 @@ test('Vite 开发模式保留 PostCSS 配置，转换 @import 和 ?inline，跳�
     assert.equal(await fs.readFile(path.join(config.root, 'style.css'), 'utf8'), source)
 })
 
+test('Vite 处理百分比样式时保留边框和会舍入为零的尺寸', async t => {
+    const { createServer } = await import('vite')
+    const config = await project(t, {
+        'card.css': '.card { width: 192px; border: 2px solid; margin: -4px; }'
+    })
+    const server = await createServer({
+        ...config,
+        plugins: [pxToUnits({ unit: '%', precision: 0 })],
+        server: { middlewareMode: true, watch: null, hmr: false },
+        optimizeDeps: { noDiscovery: true }
+    })
+    try {
+        const direct = await server.transformRequest('/card.css?direct')
+        assert.match(direct.code, /width:\s*10%/)
+        assert.match(direct.code, /border:\s*2px solid/)
+        assert.match(direct.code, /margin:\s*-4px/)
+    } finally {
+        await server.close()
+    }
+})
+
 test('Vite 生产构建转换 CSS Modules，保留被排除的样式和依赖', async t => {
     const { build } = await import('vite')
     const config = await project(t, {

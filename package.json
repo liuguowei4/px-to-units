@@ -1,10 +1,14 @@
 {
   "name": "px-to-units",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "将 CSS 中的 px 转为 vw、vh、rem 等单位，支持批量转换、命令行、Node.js API 和 Vite 插件",
   "main": "index.js",
+  "types": "./index.d.ts",
   "exports": {
-    ".": "./index.js",
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    },
     "./vite": {
       "types": "./vite.d.ts",
       "default": "./vite.js"
@@ -22,6 +26,7 @@
     "bin/",
     "src/",
     "index.js",
+    "index.d.ts",
     "vite.js",
     "vite.d.ts",
     "example.css"
@@ -31,6 +36,7 @@
   },
   "scripts": {
     "test": "node --test",
+    "typecheck": "tsc --noEmit --strict --target ES2022 --module NodeNext check/types/api.cts check/types/api.mts",
     "dev": "node index.js",
     "build:web": "node scripts/build-web.mjs",
     "build:vscode": "npm --prefix vscode run build",
@@ -79,7 +85,9 @@
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@fontsource-variable/space-grotesk": "^5.3.1",
     "@lezer/highlight": "^1.2.5",
+    "@types/node": "^22.20.8",
     "esbuild": "^0.28.2",
+    "typescript": "^5.9.3",
     "vite": "^8.4.4"
   }
 }

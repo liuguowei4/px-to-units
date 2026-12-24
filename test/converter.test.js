@@ -109,9 +109,56 @@ test('拒绝无效的目标单位、尺寸、字号和精度', () => {
     const invalid = [
         { unit: 'em' }, { unit: 'vw;' }, { width: 0 }, { unit: 'vh', height: -1 },
         { unit: 'rem', base: 0 }, { unit: 'rem', base: Infinity },
-        { precision: -1 }, { precision: 11 }, { precision: 1.5 }, { precision: NaN }
+        { precision: -1 }, { precision: 11 }, { precision: 1.5 }, { precision: NaN }, { onWarning: false }
     ]
     for (const options of invalid) {
         assert.throws(() => convert('.a{width:32px}', options), JSON.stringify(options))
     }
+})
+
+test('百分比保护线宽、阴影、字体和未知上下文，只统计真正改写的尺寸', () => {
+    const unchanged = 'border:2px solid; outline-width:3px; box-shadow:4px 5px; font-size:16px; line-height:20px; --gap:10px;'
+    const css = '.card{' + unchanged + ' WIDTH:75px; border-radius:15px; padding-inline-start:30px}'
+    const warnings = []
+    const result = convertWithStats(css, {
+        unit: '%', width: 375, precision: 1, onWarning: warning => warnings.push(warning)
+    })
+    assert.deepEqual(result, {
+        css: '.card{' + unchanged + ' WIDTH:20.0%; border-radius:4.0%; padding-inline-start:8.0%}',
+        count: 3
+    })
+    assert.deepEqual(warnings.map(w => w.value), ['2px', '3px', '4px', '5px', '16px', '20px', '10px'])
+    assert.ok(warnings.every(w => w.code === 'UNSUPPORTED_PERCENTAGE' && w.unit === '%'))
+    assert.equal(convert('.a{border:2px solid}', { unit: 'rem' }), '.a{border:0.1250rem solid}')
+})
+
+test('百分比嵌套函数按上下文保留尺寸，退出函数后恢复外层规则', () => {
+    const css = 'a{margin:custom(calc(8px + 4px)) 10px; width:clamp(12px,calc(100% - (var(--w, 8px))),20px);' +
+        'transform:translateX(calc(10px + 5px)) translateZ(8px);grid-template-columns:repeat(2,minmax(12px,1fr))}'
+    const expected = 'a{margin:custom(calc(8px + 4px)) 10%; width:clamp(12%,calc(100% - (var(--w, 8%))),20%);' +
+        'transform:translateX(calc(10% + 5%)) translateZ(8px);grid-template-columns:repeat(2,minmax(12%,1fr))}'
+    assert.equal(convert(css, { replace: '%', divisor: 100, precision: 0 }), expected)
+})
+
+test('低精度保留正负非零尺寸，零值和细线不触发警告', () => {
+    const warnings = []
+    const css = 'a{margin:8px -4PX +2px 96px;padding:0px -.5px 1px}'
+    const result = convertWithStats(css, { precision: 0, onWarning: w => warnings.push(w) })
+    assert.deepEqual(result, { css: css.replace('96px', '5vw'), count: 1 })
+    assert.deepEqual(warnings.map(w => w.value), ['8px', '-4PX', '+2px'])
+    assert.ok(warnings.every(w => w.code === 'ROUNDED_TO_ZERO' && w.unit === 'vw'))
+    assert.equal(convert('margin:8px -4PX', { precision: 2 }), 'margin:0.42vw -0.21vw')
+    assert.equal(convert('margin:1px -.5px 0px', { keepSmall: false, unit: 'rem', precision: 0 }), 'margin:1px -.5px 0px')
+})
+
+test('警告指向原文中的尺寸，保留换行、注释、前缀和原有格式', () => {
+    const css = '.a {\r\n  *border: /* 📐 */ 2px solid;\r\n  margin: 192px /* x */\r\n    -2px;\r\n}'
+    const warnings = []
+    const result = convert(css, { unit: '%', precision: 0, onWarning: w => warnings.push(w) })
+    assert.equal(result, css.replace('192px', '10%'))
+    assert.deepEqual(warnings.map(({ code, property, value, file, line, column }) =>
+        [code, property, value, file, line, column]), [
+        ['UNSUPPORTED_PERCENTAGE', 'border', '2px', undefined, 2, css.split('\n')[1].indexOf('2px') + 1],
+        ['ROUNDED_TO_ZERO', 'margin', '-2px', undefined, 4, 5]
+    ])
 })

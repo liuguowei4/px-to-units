@@ -1,0 +1,33 @@
+name: Package and extension checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22.x'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            vscode/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      # main 上的 Pages 工作流已在构建前执行主测试。
+      - if: github.event_name == 'pull_request'
+        run: npm test
+      - run: npm pack --dry-run
+      - run: npm ci --prefix vscode
+      - run: npm --prefix vscode test
+      - run: npm run pack:vscode
