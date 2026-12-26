@@ -44,11 +44,50 @@ export interface FileOptions extends ConvertOptions {
     output?: string
 }
 
+export interface DirectoryOptions extends FileOptions {
+    /** 同时读写的文件数，取 1 到 16 的整数，默认 4 */
+    concurrency?: number
+}
+
+export interface ConversionChange {
+    property: string
+    before: string
+    after: string
+    /** 原文行号，从 1 开始 */
+    line: number
+    /** 原文列号，从 1 开始 */
+    column: number
+}
+
+export interface ConversionPreview {
+    css: string
+    count: number
+    changes: ConversionChange[]
+    warnings: ConversionWarning[]
+}
+
+export interface FilePreview {
+    input: string
+    target: string
+    /** 检查路径时目标是否已存在 */
+    exists: boolean
+    source: string
+    css: string
+    count: number
+    warningCount: number
+}
+
 /** 转换 CSS 声明值中的 px 尺寸，返回 CSS 字符串。 */
 export function convert(css: string, options?: ConvertOptions): string
+
+/** 预览 CSS 转换，返回结果、每个改动的位置和全部警告。 */
+export function preview(css: string, options?: ConvertOptions): ConversionPreview
+
+/** 逐个预览单文件或目录中的 CSS，不写入文件。 */
+export function previewFiles(options: DirectoryOptions): AsyncGenerator<FilePreview, void, unknown>
 
 /** 转换单个 CSS 文件，返回输出文件路径。 */
 export function convertFile(options: FileOptions): Promise<string>
 
 /** 递归转换目录中的 CSS 文件，返回输出文件的绝对路径列表。 */
-export function convertDirectory(options: FileOptions): Promise<string[]>
+export function convertDirectory(options: DirectoryOptions): Promise<string[]>

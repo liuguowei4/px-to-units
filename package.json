@@ -1,7 +1,7 @@
 {
   "name": "px-to-units",
-  "version": "3.1.0",
-  "description": "将 CSS 中的 px 转为 vw、vh、rem 等单位，支持批量转换、命令行、Node.js API 和 Vite 插件",
+  "version": "3.2.0",
+  "description": "将 CSS 中的 px 转为 vw、vh、rem 等单位，支持转换预览、批量转换、Node.js API、PostCSS 和 Vite 插件",
   "main": "index.js",
   "types": "./index.d.ts",
   "exports": {
@@ -12,6 +12,10 @@
     "./vite": {
       "types": "./vite.d.ts",
       "default": "./vite.js"
+    },
+    "./postcss": {
+      "types": "./postcss.d.ts",
+      "default": "./postcss.js"
     },
     "./package.json": "./package.json",
     "./example.css": "./example.css",
@@ -27,6 +31,8 @@
     "src/",
     "index.js",
     "index.d.ts",
+    "postcss.js",
+    "postcss.d.ts",
     "vite.js",
     "vite.d.ts",
     "example.css"
@@ -36,6 +42,7 @@
   },
   "scripts": {
     "test": "node --test",
+    "benchmark": "node scripts/benchmark.mjs",
     "typecheck": "tsc --noEmit --strict --target ES2022 --module NodeNext check/types/api.cts check/types/api.mts",
     "dev": "node index.js",
     "build:web": "node scripts/build-web.mjs",
@@ -72,6 +79,7 @@
     "rem",
     "cli",
     "vite-plugin",
+    "postcss-plugin",
     "postcss"
   ],
   "author": "GuoWeiLiu",

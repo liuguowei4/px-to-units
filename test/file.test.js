@@ -1,6 +1,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
+const { writeFileSync } = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { convertFile, convertDirectory } = require('..')
@@ -117,4 +118,40 @@ test('没有 CSS 文件时提示输入目录，不生成空输出', async t => {
     await fs.mkdir(input)
     await assert.rejects(convertDirectory({ path: input }), /empty/)
     await assert.rejects(fs.stat(input + '.vw'), { code: 'ENOENT' })
+})
+
+test('超过缓存预算的结果会暂存，后续解析出错和正常完成后均清理', async t => {
+    const large = '/*' + '中'.repeat(1500000) + '*/a{width:192px}'
+    const { dir, input } = await fixture(t, large)
+    const output = path.join(dir, 'out')
+    const options = { path: dir, output, concurrency: 1 }
+    const last = path.join(dir, 'z.css')
+    await fs.writeFile(last, 'z{')
+    t.mock.method(os, 'tmpdir', () => dir)
+    const makeTemp = t.mock.method(fs, 'mkdtemp')
+    await assert.rejects(convertDirectory(options), { name: 'CssSyntaxError' })
+    assert.equal(makeTemp.mock.callCount(), 1)
+    assert.deepEqual(await fs.readdir(dir), [path.basename(input), 'z.css'])
+
+    await fs.writeFile(last, css)
+    const [first, second] = await convertDirectory(options)
+    assert.equal(makeTemp.mock.callCount(), 2)
+    assert.equal(await fs.readFile(first, 'utf8'), large.replace('192px', '10.0000vw'))
+    assert.equal(await fs.readFile(second, 'utf8'), css.replace('192px', '10.0000vw'))
+    assert.deepEqual(await fs.readdir(dir), [path.basename(input), 'out', 'z.css'])
+})
+
+test('预检后有其他进程创建目标时，从暂存文件复制也不会覆盖', async t => {
+    const large = '/*' + 'x'.repeat(4 * 1024 * 1024) + '*/a{width:192px;border:2px solid}'
+    const { dir, input } = await fixture(t, large)
+    const output = path.join(dir, 'out')
+    await fs.mkdir(output)
+    t.mock.method(os, 'tmpdir', () => dir)
+    const target = path.join(output, path.basename(input))
+    await assert.rejects(convertDirectory({
+        path: dir, output, unit: '%',
+        onWarning() { writeFileSync(target, '/* other process */', { flag: 'wx' }) }
+    }), { code: 'EEXIST' })
+    assert.equal(await fs.readFile(target, 'utf8'), '/* other process */')
+    assert.deepEqual(await fs.readdir(dir), [path.basename(input), 'out'])
 })

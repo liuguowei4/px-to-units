@@ -1,6 +1,6 @@
 # px-to-units
 
-将 CSS 中的 `px` 转成 `vw`、`vh`、`rem` 等单位。可在线试算、用命令行批量处理文件、在 [VS Code](#vs-code-扩展) 中直接编辑，或接入 [Vite 插件](#vite-插件) 随项目自动转换。
+将 CSS 中的 `px` 转成 `vw`、`vh`、`rem` 等单位。可在线试算、在 [VS Code](#vs-code-扩展) 中直接编辑、用[命令行预览](#转换预览)和批量转换文件，也可接入 [PostCSS](#postcss-插件) 或 [Vite](#vite-插件) 自动转换。
 
 **[打开在线转换器](https://liuguowei4.github.io/px-to-units/)** · 无需安装，可输入单个尺寸、粘贴 CSS 或拖入一个 CSS 文件，实时查看、复制和下载结果。代码仅在浏览器本地处理。
 
@@ -15,6 +15,7 @@
 ```sh
 npm install -D px-to-units
 npx px-to-units --help
+npx px-to-units node_modules/px-to-units/example.css --width 375 --diff
 ```
 
 ### 从源码运行
@@ -23,6 +24,7 @@ npx px-to-units --help
 
 ```sh
 npm ci
+node bin/cli.js example.css --width 1920 --diff
 node bin/cli.js example.css --width 1920
 ```
 
@@ -59,6 +61,39 @@ npm --prefix vscode test
 npm run pack:vscode
 code --install-extension ./vscode/px-to-units-vscode-0.1.1.vsix
 ```
+
+## PostCSS 插件
+
+从 v3.2.0 起，使用 PostCSS 8 的项目可以直接加载 `px-to-units/postcss`。
+
+```sh
+npm install -D postcss@8 px-to-units@^3.2.0
+```
+
+在项目的 `postcss.config.cjs` 中加入插件。以下配置会将 `margin: 24px 1px` 转成 `margin: 1.50rem 1px`。
+
+```js
+module.exports = {
+    plugins: {
+        'px-to-units/postcss': { unit: 'rem', base: 16, precision: 2 }
+    }
+}
+```
+
+也可以在脚本中直接使用。
+
+```js
+import postcss from 'postcss'
+import pxToUnits from 'px-to-units/postcss'
+
+const result = await postcss([pxToUnits({ width: 375, precision: 2 })])
+    .process('.card { width: 75px; }', { from: 'card.css' })
+console.log(result.css) // .card { width: 20.00vw; }
+```
+
+插件接受与 [Node.js API](#nodejs-api) 相同的换算选项。它在 `OnceExit` 阶段直接修改 PostCSS 已解析的声明，保留上游插件的改动和源映射。默认通过 `result.warnings()` 报告[转换保护](#转换保护)触发的位置。提供 `onWarning` 后，提示只发送给回调。
+
+同一份样式只需启用一个转换插件。如果需要按文件路径设置 `include` 或 `exclude`，可使用下方的 Vite 插件。
 
 ## Vite 插件
 
@@ -145,15 +180,31 @@ npx px-to-units style.css --unit rem --no-keep-small
 | `--keep-small` | 开启 | 保留绝对值不超过 1px 的尺寸 |
 | `--no-keep-small` | 关闭 | 也尝试转换细线，不能与 `--keep-small` 同时使用 |
 | `-o, --output` | 自动生成 | 单文件指定目标文件名，目录指定目标目录 |
+| `--dry-run` | 关闭 | 预览文件路径、改动和警告数量，不写入文件 |
+| `--diff` | 关闭 | 同时显示有变化的行，自动开启 `--dry-run` |
+| `--concurrency` | `4` | 目录读写的并发数，取 1 到 16 的整数 |
 | `-h, --help` | | 查看帮助 |
 | `-v, --version` | | 查看版本 |
+
+### 转换预览
+
+先用 `--dry-run` 查看会生成哪些文件，再用 `--diff` 检查具体改动。满意后去掉预览参数即可写入。
+
+```sh
+npx px-to-units ./src -o ./dist -u rem -p 2 --dry-run
+npx px-to-units ./src -o ./dist -u rem -p 2 --diff
+npx px-to-units ./src -o ./dist -u rem -p 2
+```
+
+两个预览选项均可用于文件或目录，不会创建输出目录或临时文件。`--diff` 用 `-` 显示输入原文，用 `+` 显示按当前选项转换的结果。即使目标已存在，仍可预览并看到冲突提示。正式写入时会拒绝覆盖。
 
 ### 输出路径和文件保护
 
 - 单文件默认写到同目录的 `文件名.单位.css`。例如 `card.css` 转成 `card.rem.css`，百分比输出使用 `card.percent.css`。
 - 目录默认写到同级的 `目录名.单位`。例如 `src/ui/card.css` 在默认配置下生成 `src.vw/ui/card.css`。指定 `-o dist` 则生成 `dist/ui/card.css`。
 - 递归查找 `.css` 文件，扩展名不区分大小写。跳过 `.git`、`node_modules`、遍历中遇到的符号链接和本次输出目录。只写转换后的 CSS，不复制图片或改写资源路径。
-- 输出目录会自动创建。批量写入前会检查同名冲突并解析所有输入。如果遇到已有目标文件或 CSS 解析错误，本批不会开始写入。
+- 批量转换会先检查同名冲突并解析所有输入，成功后才创建输出目录并写入。发现已有目标或 CSS 解析错误时，本批不会写入目标目录。如果写入过程中遇到磁盘空间不足等问题，已写入的文件会保留。
+- 目录转换分批读写，最多缓存 4 MiB 的已转换结果，超出预算的部分会暂存到系统临时目录，在任务完成或报错时清理。输入、正在处理的批次和 CSS 解析本身仍需内存。目录里有多个大文件时，可用 `--concurrency 1` 减少同时读取的数据量。
 - 出错时命令返回非零退出码。请更换输出路径或移走旧文件后再运行。
 
 ## 换算规则
@@ -216,9 +267,30 @@ build().catch(console.error)
 
 `convert` 同步返回 CSS 字符串。`convertFile` 返回输出路径，`convertDirectory` 返回输出文件的绝对路径数组，两个文件方法均为异步函数。
 
+### 在代码中预览
+
+使用 `preview` 查看每处改动和全部警告。`count` 只统计实际换算的尺寸，`changes` 中的行列号指向原文，从 1 开始。
+
+```js
+import { preview, previewFiles } from 'px-to-units'
+
+const result = preview('a{width:24px}', { unit: 'rem', precision: 2 })
+console.log(result.css)        // a{width:1.50rem}
+console.log(result.changes[0]) // { property: 'width', before: '24px', after: '1.50rem', line: 1, column: 9 }
+console.log(result.warnings)   // []
+
+for await (const file of previewFiles({ path: 'src', output: 'dist', unit: 'rem', concurrency: 2 })) {
+    console.log(file.input, file.target, file.count, file.warningCount, file.exists)
+}
+```
+
+`previewFiles` 接受单个文件或目录，逐个返回原文 `source`、转换结果 `css`、路径和统计信息。`exists` 表示检查时目标已经存在。与 `convertDirectory` 一样，可用 `concurrency` 控制目录读写并发数，默认值为 4。
+
 ### TypeScript 和转换提示
 
-包内提供 `Unit`、`ConvertOptions`、`FileOptions` 和 `ConversionWarning` 类型。三个 Node.js 方法均可通过 `onWarning` 逐个接收提示，省略回调时保持静默。行列号从 1 开始，文件转换时还提供 `file`。按设置跳过的细线和零值不会产生提示。
+包内提供 `Unit`、`ConvertOptions`、`FileOptions`、`DirectoryOptions` 和 `ConversionWarning` 类型。预览结果使用 `ConversionPreview`、`ConversionChange` 和 `FilePreview`。
+
+所有 Node.js 方法均可通过 `onWarning` 逐个接收提示，省略回调时保持静默。行列号从 1 开始，文件转换时还提供 `file`。按设置跳过的细线和零值不会产生提示。
 
 ```ts
 import { convert, type ConvertOptions } from 'px-to-units'
@@ -246,7 +318,12 @@ convert('.card { width: 75px; border: 2px solid; }', options)
 - 如果你曾通过 HTTPS 克隆旧仓库，可运行 `git remote set-url origin https://github.com/liuguowei4/px-to-units.git` 更新远程地址。
 - 无参数的 `npm run dev` 和 `node index.js` 继续读取仓库 `package.json` 的 `config`。带参数时按命令行选项执行，例如 `npm run dev -- src -u rem -o dist`。
 - 旧 API 的 `replace`、`divisor` 仍然可用。新代码建议搭配 `unit` 使用 `width`、`height` 或 `base`。
-- 在源码仓库运行 `npm test` 可执行转换、文件保护、命令行、网页和 Vite 开发与构建测试。运行 `npm run typecheck` 可验证 CommonJS 和 ESM 的类型声明。
+
+## 测试与性能对比
+
+在源码仓库运行 `npm test` 可执行转换、预览、文件保护、命令行、网页、PostCSS 和 Vite 集成测试。运行 `npm run typecheck` 可验证 CommonJS 和 ESM 的类型声明。
+
+运行 `npm run benchmark` 可测试批量转换耗时和进程峰值内存。也可传入另一份已安装依赖的源码入口，例如 `npm run benchmark -- ../px-to-units-3.1.0/index.js`。脚本使用 320 个 CSS 文件，其中一半含有 px，分别启动独立进程转换，逐个验证输出并清理样本。结果会随设备、文件大小和样式内容变化。
 
 ## 开发网页版
 

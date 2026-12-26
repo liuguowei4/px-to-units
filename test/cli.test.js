@@ -39,6 +39,9 @@ test('CLI 直接显示版本和帮助，无需输入文件', async t => {
     assert.match(help.stdout, /--output/)
     assert.match(help.stdout, /--keep-small/)
     assert.match(help.stdout, /--no-keep-small/)
+    assert.match(help.stdout, /--dry-run/)
+    assert.match(help.stdout, /--diff/)
+    assert.match(help.stdout, /--concurrency/)
 })
 
 test('CLI 拒绝缺少输入路径、无效单位、无效数值和未知选项', async t => {
@@ -50,6 +53,10 @@ test('CLI 拒绝缺少输入路径、无效单位、无效数值和未知选项'
         ['a.css', '--width', '0'],
         ['a.css', '--precision', 'abc'],
         ['a.css', '--keep-small', '--no-keep-small'],
+        ['a.css', '--concurrency', '0'],
+        ['a.css', '--concurrency', '17', '--dry-run'],
+        ['a.css', '--concurrency', '2.5', '--diff'],
+        ['a.css', '--concurrency', '2x'],
         ['a.css', '--unknown']
     ]) {
         assert.notEqual(run(cwd, ...args).status, 0, args.join(' '))
@@ -126,7 +133,7 @@ test('CLI 按指定高度批量转换为 vh，保留目录层级和文件名', a
     await fs.mkdir(path.join(cwd, 'src', 'nested'), { recursive: true })
     await fs.writeFile(path.join(cwd, 'src', 'a.css'), '.a{height:20px}')
     await fs.writeFile(path.join(cwd, 'src', 'nested', 'a.css'), '.b{height:13px}')
-    const result = run(cwd, 'src', '--unit', 'vh', '--height', '900', '--output', 'dist')
+    const result = run(cwd, 'src', '--unit', 'vh', '--height', '900', '--output', 'dist', '--concurrency', '2')
     assert.equal(result.status, 0, result.stderr)
     assert.equal(await fs.readFile(path.join(cwd, 'dist', 'a.css'), 'utf8'), '.a{height:2.2222vh}')
     assert.equal(await fs.readFile(path.join(cwd, 'dist', 'nested', 'a.css'), 'utf8'), '.b{height:1.4444vh}')
@@ -141,4 +148,93 @@ test('CLI 重复执行时以非零状态退出，保留已有输出', async t =>
     await fs.writeFile(output, '/* 已修改 */')
     assert.notEqual(run(cwd, 'a.css').status, 0)
     assert.equal(await fs.readFile(output, 'utf8'), '/* 已修改 */')
+})
+
+test('--dry-run 列出路径、转换数和保留警告，不显示内容或创建父目录', async t => {
+    const cwd = await workspace(t)
+    const source = '.card{width:75px; border:2px solid; padding:1px}'
+    const file = path.join(cwd, 'my card.css')
+    await fs.writeFile(file, source)
+    const result = run(cwd, '--dry-run', 'my card.css', '-u', '%', '-w', '375', '-o', 'dist/out.css')
+    assert.equal(result.status, 0, result.stderr)
+    assert.match(result.stdout, /预览.*不写入/)
+    assert.match(result.stdout, /my card\.css.*dist[/\\]out\.css.*转换 1 处.*1 条警告/)
+    assert.doesNotMatch(result.stdout, /\.card|75px|20\.0000%/)
+    assert.match(result.stderr, /my card\.css:1:\d+ .*百分比/)
+    assert.deepEqual(await fs.readdir(cwd), ['my card.css'])
+    assert.equal(await fs.readFile(file, 'utf8'), source)
+})
+
+test('--diff 默认只预览，用行号和 +/- 展示变化，保留原文件 BOM 和 CRLF', async t => {
+    const cwd = await workspace(t)
+    const input = path.join(cwd, 'a.css')
+    const source = '\uFEFF.a { width: 96px;\r\n  margin: 48px -24px;\r\n  color: red;\r\n  padding: 1px;\r\n}'
+    await fs.writeFile(input, source)
+    const args = ['a.css', '-u', 'rem', '-p', '1', '--no-keep-small']
+    const result = run(cwd, ...args, '--diff')
+    assert.equal(result.status, 0, result.stderr)
+    const lines = result.stdout.split(/\r?\n/)
+    assert.ok(lines.some(line => /^--- .*a\.css$/.test(line)))
+    assert.ok(lines.some(line => /^\+\+\+ .*a\.rem\.css$/.test(line)))
+    assert.ok(lines.includes('@@ -1,2 +1,2 @@'))
+    assert.ok(lines.includes('@@ -4,1 +4,1 @@'))
+    assert.ok(lines.includes('-.a { width: 96px;'))
+    assert.ok(lines.includes('-  margin: 48px -24px;'))
+    assert.doesNotMatch(result.stdout, /color:|\uFEFF/)
+    assert.match(result.stdout, /转换 4 处/)
+    assert.deepEqual(await fs.readdir(cwd), ['a.css'])
+    assert.equal(await fs.readFile(input, 'utf8'), source)
+
+    const written = run(cwd, ...args)
+    assert.equal(written.status, 0, written.stderr)
+    const output = await fs.readFile(path.join(cwd, 'a.rem.css'), 'utf8')
+    const expected = output.slice(1).split('\r\n')
+    assert.deepEqual(lines.filter(line => /^\+[^+]/.test(line)).map(line => line.slice(1)),
+        [expected[0], expected[1], expected[3]])
+})
+
+test('目录预览提示已有目标、忽略输出子树，按顺序汇总变化和未改动的文件', async t => {
+    const cwd = await workspace(t)
+    const src = path.join(cwd, 'src')
+    const out = path.join(src, 'dist')
+    await fs.mkdir(out, { recursive: true })
+    await fs.mkdir(path.join(src, 'nested'))
+    await fs.writeFile(path.join(src, 'a.css'), '.a{width:96px;left:-2px}')
+    await fs.writeFile(path.join(src, 'nested', 'b.css'), '.b{border:1px solid}')
+    await fs.writeFile(path.join(out, 'a.css'), '/* 已有输出 */')
+    const args = ['src', '-o', 'src/dist', '-p', '0', '--dry-run', '--diff']
+    const first = run(cwd, ...args, '--concurrency', '1')
+    const second = run(cwd, ...args, '--concurrency=16')
+    assert.equal(first.status, 0, first.stderr)
+    assert.equal(second.status, 0, second.stderr)
+    assert.equal(first.stdout, second.stdout)
+    assert.match(first.stdout, /a\.css.*目标已存在.*拒绝覆盖/)
+    assert.match(first.stdout, /b\.css.*无变化/)
+    assert.doesNotMatch(first.stdout, /已有输出|\.b\{/)
+    assert.match(first.stdout, /共 2 个 CSS 文件，1 个有变化，转换 1 处，1 条警告/)
+    assert.match(first.stderr, /舍入为零/)
+    assert.deepEqual(await fs.readdir(out), ['a.css'])
+    assert.equal(await fs.readFile(path.join(out, 'a.css'), 'utf8'), '/* 已有输出 */')
+})
+
+test('转义单位吞掉换行时差异范围正确，后续相同的行不重复输出', async t => {
+    const cwd = await workspace(t)
+    await fs.writeFile(path.join(cwd, 'a.css'), 'a{\n  width:192p\\78\n  ;\n  color:red;\n}')
+    const result = run(cwd, 'a.css', '--diff')
+    assert.equal(result.status, 0, result.stderr)
+    assert.match(result.stdout, /@@ -2,2 \+2,1 @@/)
+    assert.match(result.stdout, /\+  width:10\.0000vw/)
+    assert.doesNotMatch(result.stdout, /color:red/)
+})
+
+test('预览遇到 CSS 错误返回非零退出码且无写入', async t => {
+    const cwd = await workspace(t)
+    const dir = path.join(cwd, 'src')
+    await fs.mkdir(dir)
+    await fs.writeFile(path.join(dir, 'a.css'), 'a{width:24px}')
+    await fs.writeFile(path.join(dir, 'b.css'), 'b{')
+    const result = run(cwd, 'src', '--diff')
+    assert.notEqual(result.status, 0)
+    assert.match(result.stderr, /b\.css/)
+    assert.deepEqual(await fs.readdir(cwd), ['src'])
 })

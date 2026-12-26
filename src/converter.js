@@ -1,5 +1,5 @@
 const postcss = require('postcss')
-const { tokenize, TokenType } = require('@csstools/css-tokenizer')
+const { tokenizer, TokenType } = require('@csstools/css-tokenizer')
 const { percentageGuard } = require('./percentage')
 
 function parseNumber(value) {
@@ -44,6 +44,22 @@ function resolveOptions(options) {
     return { unit: target, reference, precision, keepSmall, onWarning }
 }
 
+function valueIndex(decl, offset) {
+    // PostCSS 将旧式 _ 和 * 前缀移入 raws.before，偏移量仍从前缀算起。
+    const prefix = /[_*]$/.test(decl.raws.before) ? 1 : 0
+    return prefix + decl.prop.length + (decl.raws.between?.length ?? 1) + offset
+}
+
+function location(decl, index) {
+    // 其他 PostCSS 插件可能动态创建没有源文件或起始偏移的声明。
+    const { input, start } = decl.source ?? {}
+    if (input?.fromOffset && start?.offset !== undefined) {
+        const { line, col } = input.fromOffset(start.offset + index)
+        return { line, column: col }
+    }
+    return { line: start?.line ?? 1, column: start?.column ?? 1 }
+}
+
 function convertRoot(root, { reference, unit, precision, keepSmall = true, onWarning }, onChange, onSkip) {
     const threshold = keepSmall ? 1 : 0
     let count = 0
@@ -51,18 +67,16 @@ function convertRoot(root, { reference, unit, precision, keepSmall = true, onWar
     function preserve(decl, token, code) {
         const [, value, offset] = token
         if (!onWarning && !onSkip) return value
-        const { input, start } = decl.source
         const property = decl.prop
-        // PostCSS 将旧式 _ 和 * 前缀移入 raws.before，偏移量仍从前缀算起。
-        const prefix = /[_*]$/.test(decl.raws.before) ? 1 : 0
-        const position = input.fromOffset(start.offset + prefix + property.length + decl.raws.between.length + offset)
+        const index = valueIndex(decl, offset)
         const message = code === 'ROUNDED_TO_ZERO'
             ? `${property} 中的 ${value} 会舍入为零，已保留原值。请提高小数精度。`
             : `${property} 中的 ${value} 未参与百分比换算，已保留原值。`
-        const warning = { code, message, property, value, unit, line: position.line, column: position.col }
-        if (input.file) warning.file = input.file
+        const warning = { code, message, property, value, unit, ...location(decl, index) }
+        const file = decl.source?.input?.file
+        if (file) warning.file = file
         onWarning?.(warning)
-        onSkip?.(decl, token, warning)
+        onSkip?.(decl, token, warning, index)
         return value
     }
 
@@ -88,29 +102,63 @@ function convertRoot(root, { reference, unit, precision, keepSmall = true, onWar
     }
 
     root.walkDecls(decl => {
-        // PostCSS 的标准化值可能丢失行内注释，优先使用原文。
-        const raw = decl.raws.value?.raw ?? decl.value
+        // 保留行内注释，但不能用旧原文覆盖上游插件已经修改的值。
+        const original = decl.raws.value
+        const raw = original && original.value === decl.value ? original.raw : decl.value
+        // 包含转义的尺寸也可能表示 px，不能直接跳过。
+        if (!/px|\\/i.test(raw)) return
         const allowed = unit === '%' ? percentageGuard(decl.prop) : undefined
-        decl.value = tokenize({ css: raw }).map(token => convertToken(token, decl, allowed?.(token))).join('')
+        const tokens = tokenizer({ css: raw })
+        let output = ''
+        let start = 0
+        while (!tokens.endOfFile()) {
+            const token = tokens.nextToken()
+            const value = convertToken(token, decl, allowed?.(token))
+            if (value === token[1]) continue
+            output += raw.slice(start, token[2]) + value
+            start = token[3] + 1
+        }
+        if (start) decl.value = output + raw.slice(start)
     })
     return { root, count }
 }
 
-function parseAndConvert(css, settings, from) {
-    return convertRoot(postcss.parse(css, { map: false, from }), settings)
+function parseAndConvert(css, settings, from, onChange) {
+    const root = postcss.parse(css, { map: false, from })
+    if (!/px|\\/i.test(css)) return { root, count: 0 }
+    return convertRoot(root, settings, onChange)
+}
+
+function convertResolved(css, settings, from, onChange) {
+    const { root, count } = parseAndConvert(css, settings, from, onChange)
+    return { css: count ? root.toString() : css.toString(), count }
 }
 
 function convertCss(css, settings, from) {
-    return parseAndConvert(css, settings, from).root.toString()
+    return convertResolved(css, settings, from).css
 }
 
 function convertWithStats(css, options = {}) {
-    const { root, count } = parseAndConvert(css, resolveOptions(options))
-    return { css: root.toString(), count }
+    return convertResolved(css, resolveOptions(options))
+}
+
+function preview(css, options = {}) {
+    const settings = resolveOptions(options)
+    const warnings = []
+    const changes = []
+    const onWarning = warning => {
+        warnings.push(warning)
+        settings.onWarning?.(warning)
+    }
+    const result = convertResolved(css, { ...settings, onWarning }, undefined, (decl, token, after) => {
+        const position = location(decl, valueIndex(decl, token[2]))
+        changes.push({ property: decl.prop, before: token[1], after, ...position })
+    })
+    return { ...result, changes, warnings }
 }
 
 function convert(css, options = {}) {
     return convertWithStats(css, options).css
 }
 
-module.exports = { convert, convertWithStats, convertCss, resolveOptions, parseAndConvert, convertRoot }
+module.exports = { convert, preview, convertWithStats, convertCss, convertResolved, resolveOptions, parseAndConvert, convertRoot }

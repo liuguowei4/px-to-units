@@ -1,5 +1,7 @@
 import px = require('px-to-units')
 import plugin = require('px-to-units/vite')
+import postcss = require('postcss')
+import pxPostcss = require('px-to-units/postcss')
 
 const css: string = px.convert('a { width: 20px }', { replace: '%', divisor: '375' })
 const file: Promise<string> = px.convertFile({ path: 'a.css', output: 'b.css', base: 16, unit: 'rem' })
@@ -9,6 +11,15 @@ const unit: plugin.Unit = 'svmin'
 const options: plugin.Options = { unit, include: ['src/**', /theme\.css$/], exclude: '**/vendor/**' }
 plugin(options)
 
+const preview: px.ConversionPreview = px.preview(css, { unit: 'rem' })
+const postcssOptions: pxPostcss.Options = { width: 375, onWarning: w => console.warn(w.message) }
+postcss([pxPostcss(postcssOptions)]).process(css)
+postcss([pxPostcss]).process(css)
+
+// @ts-expect-error PostCSS 插件不处理 Vite 的路径选项
+pxPostcss({ include: '**/*.css' })
+// @ts-expect-error 并发数需要使用数值
+px.previewFiles({ path: 'src', concurrency: '4' })
 // @ts-expect-error 文件转换需要输入路径
 px.convertFile({ output: 'b.css' })
 // @ts-expect-error 目录转换需要输入路径
