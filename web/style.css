@@ -110,12 +110,12 @@ h1 { font-size: clamp(32px, 3vw, 40px); line-height: 1.26; font-weight: 700; let
   font: 550 14px/34px var(--mono); text-align: center; color: var(--text); display: block;
   transition: color .15s, background-color .15s, box-shadow .15s;
 }
-.segments input, .threshold input, .scroll-sync input { position: absolute; width: 1px; height: 1px; opacity: 0 }
+.segments input, .switches input, .scroll-sync input { position: absolute; width: 1px; height: 1px; opacity: 0 }
 .segments label:hover span { color: var(--blue) }
 .segments input:checked + span, .primary {
   background: var(--primary); color: white; box-shadow: 0 2px 4px #2647d728, inset 0 1px 1px #ffffff24;
 }
-.segments input:focus-visible + span, .threshold input:focus-visible + i, .scroll-sync:focus-within { outline: 2px solid var(--focus); outline-offset: 1px }
+.segments input:focus-visible + span, .switches input:focus-visible + i, .scroll-sync:focus-within { outline: 2px solid var(--focus); outline-offset: 1px }
 .reference { width: clamp(146px, 15vw, 206px) }
 .sizes { gap: 6px }
 .field {
@@ -135,12 +135,13 @@ h1 { font-size: clamp(32px, 3vw, 40px); line-height: 1.26; font-weight: 700; let
 .stepper input { text-align: center }
 .stepper button { width: 32px; flex-shrink: 0; color: var(--text) }
 .stepper button:hover:not(:disabled) { background: var(--hover) }
-.threshold { position: relative; cursor: pointer; white-space: nowrap }
-.threshold > span:last-child { display: flex; align-items: center; height: 42px; gap: 9px; font: 500 14px var(--mono) }
-.threshold i { width: 37px; height: 22px; border-radius: 20px; background: var(--muted); padding: 3px; transition: background .16s }
-.threshold i::before { content: ''; display: block; background: white; width: 16px; height: 16px; border-radius: 50%; transition: transform .16s; box-shadow: 0 1px 2px #001a4a22 }
-.threshold input:checked + i { background: var(--primary) }
-.threshold input:checked + i::before { transform: translateX(15px) }
+.switches { display: grid; grid-auto-rows: 1fr; min-height: 72px; width: max-content; color: var(--text); font-size: 13px }
+.switches label { display: flex; align-items: center; gap: 8px; position: relative; cursor: pointer; min-height: 24px }
+.switches small { font: 12px var(--mono); color: var(--muted) }
+.switches i { width: 32px; height: 18px; border-radius: 20px; background: var(--muted); padding: 2px; transition: background .16s }
+.switches i::before { content: ''; display: block; background: white; width: 14px; height: 14px; border-radius: 50%; transition: transform .16s; box-shadow: 0 1px 2px #001a4a22 }
+.switches input:checked + i { background: var(--primary) }
+.switches input:checked + i::before { transform: translateX(14px) }
 .reset { color: var(--text); font-size: 13px; padding: 0 5px; gap: 6px }
 .reset::before { content: ''; height: 34px; border-left: 1px solid var(--line); margin-right: clamp(10px, 1.5vw, 24px) }
 .reset .icon { width: 16px }
@@ -282,10 +283,9 @@ dd { margin-left: 18px }
   .options { padding: 14px; grid-template-columns: 1fr 1fr; gap: 13px 16px }
   .label { font-size: 12px; margin-bottom: 6px }
   .segments span { font-size: 12px; padding-inline: 4px; min-width: 0 }
-  .threshold { display: flex; flex-direction: row-reverse; justify-content: start; align-items: center; gap: 8px; width: max-content }
-  .threshold .label { margin-bottom: 0 }
-  .threshold > span:last-child { font-size: 12px; height: 30px; gap: 7px }
-  .reset { height: 30px; justify-self: end; padding: 0 }
+  .switches { min-height: 0; font-size: 12px }
+  .switches label { min-height: 32px; gap: 6px }
+  .reset { height: 32px; justify-self: end; align-self: center; padding: 0 }
   .field input { font-size: 16px }
   .field { font-size: 12px; gap: 3px }
   .sizes:has(label:nth-child(2):not([hidden])) .field { padding-inline: 5px }
@@ -298,7 +298,7 @@ dd { margin-left: 18px }
 }
 @media (max-width: 370px) {
   .wrap { width: calc(100% - 20px) }
-  .art { width: 37%; top: 20px }
+  .art { width: 37%; top: 20px; right: -10px }
   .hero p { font-size: 12px }
   .options { gap: 11px; padding: 10px }
   .actions { gap: 8px }

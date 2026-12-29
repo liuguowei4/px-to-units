@@ -50,9 +50,18 @@ function schedule(delay = 0) {
     const id = ++request
     const unit = fields.unit.value
     const dual = unit === 'vmin' || unit === 'vmax'
-    const options = { unit, keepSmall: fields.keepSmall.checked }
-    const active = { width: dual || unit === 'vw' || unit === '%', height: dual || unit === 'vh', base: unit === 'rem' }
-    byId('dimension').textContent = dual ? '设计稿宽 × 高' : active.base ? '根字号' : active.height ? '设计稿高度' : '设计稿宽度'
+    const percent = unit === '%'
+    const options = {
+        unit,
+        keepSmall: fields.keepSmall.checked,
+        trimZeros: fields.trimZeros.checked,
+        strictPercent: percent && fields.strictPercent.checked
+    }
+    const active = { width: dual || unit === 'vw' || percent, height: dual || unit === 'vh', base: unit === 'rem' }
+    const widthLabel = percent ? '参考容器宽度' : '设计稿宽度'
+    fields.strictPercent.parentElement.hidden = !percent
+    fields.width.setAttribute('aria-label', widthLabel)
+    byId('dimension').textContent = dual ? '设计稿宽 × 高' : active.base ? '根字号' : active.height ? '设计稿高度' : widthLabel
     for (const [name, visible] of Object.entries(active)) fields[name].parentElement.hidden = !visible
     byId('less').disabled = Number(fields.precision.value) <= 0
     byId('more').disabled = Number(fields.precision.value) >= 10

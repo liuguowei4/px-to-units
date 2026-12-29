@@ -87,6 +87,15 @@ test('自定义回调取代默认警告，同一插件实例可用于多份样�
     ])
 })
 
+test('严格百分比下插件保留警告的原始位置，去尾零不改变后续定位', () => {
+    const css = '.a{width:120px;height:60px;transform:translateX(24px);border:4px solid}'
+    const options = { unit: '%', percentBase: 480, strictPercent: true, trimZeros: true, ignoreProperties: 'border*' }
+    const result = postcss([pxToUnits(options)]).process(css, { from: 'card.css' })
+    assert.equal(result.css, css.replace('120px', '25%'))
+    assert.deepEqual(result.warnings().map(w => w.column), [css.indexOf('60px') + 1, css.indexOf('24px') + 1])
+    assert.ok(result.warnings().every(w => /480px.*严格/.test(w.text)))
+})
+
 test('尊重上游插件改写的值和无来源的新节点，后续 OnceExit 直接看到结果', () => {
     const source = 'a{margin:10px /* old */ 20px}'
     const upstream = {

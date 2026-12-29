@@ -136,3 +136,29 @@ test('临时改用低精度 vw，预览不会误报属性，只应用非零结�
     assert.deepEqual(commands.edits, [[start, start + 4, '5vw']])
     assert.match(commands.messages.at(-1), /转换为 vw.*保留 1 处.*padding/)
 })
+
+test('整篇转换、悬停和严格百分比共享筛选、参考宽度及去尾零选项', async () => {
+    const source = '.logo{width:8px}a{width:48px;height:16px;/* px-to-units-ignore-next */left:12px;right:4px}'
+    const commands = actions(undefined, source, {
+        unit: '%', percentBase: 240, strictPercent: true, trimZeros: true, minPx: 6, ignoreSelectors: ['.logo']
+    })
+    assert.equal(commands.hover(source.indexOf('8px')), undefined)
+    assert.match(commands.hover(source.indexOf('16px')), /严格模式/)
+    const start = source.indexOf('48px')
+    assert.match(commands.hover(start), /48px → 20%/)
+    await commands.convertDocument()
+    assert.deepEqual(commands.edits, [[start, start + 4, '20%']])
+    assert.match(commands.messages.at(-1), /保留 1 处/)
+})
+
+test('按属性筛选后临时选择 rem 可预览已选中的其他属性', async () => {
+    const source = 'a{padding:24px;width:48px}'
+    const commands = actions(choices => {
+        const rem = choices.find(item => item.label === 'rem')
+        assert.equal(rem.description, '24px → 1.5rem')
+        return rem
+    }, source, { includeProperties: ['padding*'], ignoreProperties: ['width'], trimZeros: true })
+    commands.editor.selections = [{ start: 0, end: source.length }]
+    await commands.choose()
+    assert.deepEqual(commands.edits, [[10, 14, '1.5rem']])
+})

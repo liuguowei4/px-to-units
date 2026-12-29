@@ -96,3 +96,27 @@ test('预览和正式转换都拒绝无效的并发数', async () => {
         await assert.rejects(convertDirectory(options), /concurrency/)
     }
 })
+
+test('百分比预览记录去尾零后的值和原位置，过滤掉的声明不会告警', () => {
+    const css = 'a{width:24px;left:75px;height:24px;outline:24px}'
+    const result = preview(css, { unit: '%', percentBase: 300, strictPercent: true, trimZeros: true, ignoreProperties: 'outline' })
+    assert.deepEqual(result.changes.map(c => [c.after, c.column]), [['8%', 9], ['25%', 19]])
+    assert.equal(result.warnings.length, 1)
+    assert.equal(result.warnings[0].property, 'height')
+    assert.equal(result.css, 'a{width:8%;left:25%;height:24px;outline:24px}')
+})
+
+test('目录排除匹配相对路径，支持嵌套目录、点文件和 Windows 分隔符', async t => {
+    const dir = await workspace(t)
+    const nested = path.join(dir, 'ui')
+    await fs.mkdir(nested)
+    await fs.writeFile(path.join(dir, 'a.css'), 'a{width:24px}')
+    await fs.writeFile(path.join(nested, '.skip.css'), 'bad{')
+    const options = { path: dir, output: path.join(dir, 'out'), exclude: 'ui\\*.css' }
+    const result = await collect(options)
+    assert.deepEqual(result.map(f => path.basename(f.input)), ['a.css'])
+    assert.deepEqual(await convertDirectory(options), result.map(f => f.target))
+    for (const exclude of [null, 7, ' ', [false]]) {
+        await assert.rejects(collect({ ...options, exclude }), /exclude/)
+    }
+})

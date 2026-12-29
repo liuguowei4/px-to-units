@@ -1,6 +1,7 @@
 const postcss = require('postcss')
 const { tokenizer, TokenType } = require('@csstools/css-tokenizer')
 const { percentageGuard } = require('./percentage')
+const { resolveIgnore, walkDeclarations } = require('./ignore')
 
 function parseNumber(value) {
     return typeof value === 'string' && value.trim() ? Number(value) : value
@@ -16,6 +17,7 @@ function positive(value, name) {
 
 function resolveOptions(options) {
     const { replace = 'vw', unit = replace, divisor, precision: digits = 4, keepSmall = true } = options
+    const { trimZeros = false, strictPercent = false } = options
     if (typeof unit !== 'string' || !/^(?:[sld]?v(?:w|h|i|b|min|max)|rem|%)$/i.test(unit)) {
         throw new TypeError('unit / replace 必须是视口单位、rem 或 %')
     }
@@ -23,8 +25,13 @@ function resolveOptions(options) {
     if (!Number.isInteger(precision) || precision < 0 || precision > 10) {
         throw new RangeError('precision 必须是 0 到 10 之间的整数')
     }
-    if (typeof keepSmall !== 'boolean') {
-        throw new TypeError('keepSmall 必须是布尔值')
+    for (const [key, value] of Object.entries({ keepSmall, trimZeros, strictPercent })) {
+        if (typeof value !== 'boolean') throw new TypeError(`${key} 必须是布尔值`)
+    }
+    const minPx = options.minPx === undefined ? 0 : parseNumber(options.minPx)
+    const maxPx = options.maxPx === undefined ? Infinity : positive(options.maxPx, 'maxPx')
+    if (!Number.isFinite(minPx) || minPx < 0 || minPx > maxPx) {
+        throw new RangeError('minPx 必须是非负有限数值，且不能大于 maxPx')
     }
     const { onWarning } = options
     if (onWarning !== undefined && typeof onWarning !== 'function') {
@@ -38,10 +45,11 @@ function resolveOptions(options) {
     const w = positive(width, 'width')
     const h = positive(height, 'height')
     const font = positive(base, 'base')
+    const percent = options.percentBase === undefined ? w : positive(options.percentBase, 'percentBase')
     const target = unit.toLowerCase()
-    const sizes = { vw: w, vi: w, vh: h, vb: h, vmin: Math.min(w, h), vmax: Math.max(w, h), '%': w, rem: font }
+    const sizes = { vw: w, vi: w, vh: h, vb: h, vmin: Math.min(w, h), vmax: Math.max(w, h), '%': percent, rem: font }
     const reference = sizes[target.replace(/^[sld](?=v)/, '')]
-    return { unit: target, reference, precision, keepSmall, onWarning }
+    return { unit: target, reference, precision, keepSmall, trimZeros, strictPercent, minPx, maxPx, ignore: resolveIgnore(options), onWarning }
 }
 
 function valueIndex(decl, offset) {
@@ -60,7 +68,8 @@ function location(decl, index) {
     return { line: start?.line ?? 1, column: start?.column ?? 1 }
 }
 
-function convertRoot(root, { reference, unit, precision, keepSmall = true, onWarning }, onChange, onSkip) {
+function convertRoot(root, settings, onChange, onSkip) {
+    const { reference, unit, precision, keepSmall = true, trimZeros, strictPercent, minPx, maxPx, ignore, onWarning } = settings
     const threshold = keepSmall ? 1 : 0
     let count = 0
 
@@ -71,7 +80,9 @@ function convertRoot(root, { reference, unit, precision, keepSmall = true, onWar
         const index = valueIndex(decl, offset)
         const message = code === 'ROUNDED_TO_ZERO'
             ? `${property} 中的 ${value} 会舍入为零，已保留原值。请提高小数精度。`
-            : `${property} 中的 ${value} 未参与百分比换算，已保留原值。`
+            : strictPercent
+                ? `${property} 中的 ${value} 无法确认以参考宽度 ${reference}px 换算为百分比，严格模式已保留原值。`
+                : `${property} 中的 ${value} 未参与百分比换算，已保留原值。`
         const warning = { code, message, property, value, unit, ...location(decl, index) }
         const file = decl.source?.input?.file
         if (file) warning.file = file
@@ -82,17 +93,21 @@ function convertRoot(root, { reference, unit, precision, keepSmall = true, onWar
 
     function convertToken(token, decl, allowed) {
         const [type, raw, , , data] = token
-        if (type !== TokenType.Dimension || data.unit.toLowerCase() !== 'px' || Math.abs(data.value) <= threshold) {
-            return raw
-        }
+        if (type !== TokenType.Dimension || data.unit.toLowerCase() !== 'px') return raw
+        const size = Math.abs(data.value)
+        if (size <= threshold || size < minPx || size > maxPx) return raw
         if (allowed === false) return preserve(decl, token, 'UNSUPPORTED_PERCENTAGE')
 
         const result = data.value / reference * (unit === 'rem' ? 1 : 100)
         if (!Number.isFinite(result)) {
             throw new RangeError(`转换结果超出数值范围：${raw}`)
         }
-        const rounded = result.toFixed(precision)
+        let rounded = result.toFixed(precision)
         if (Number(rounded) === 0) return preserve(decl, token, 'ROUNDED_TO_ZERO')
+        // 只修剪小数部分。保留整数末尾的零和大数的指数。
+        if (trimZeros && rounded.includes('.') && !rounded.includes('e')) {
+            rounded = rounded.replace(/\.?0+$/, '')
+        }
         // 例如 20px+30px 中的正号也起到分隔两个尺寸的作用。
         const plus = data.signCharacter === '+' ? '+' : ''
         count++
@@ -101,13 +116,13 @@ function convertRoot(root, { reference, unit, precision, keepSmall = true, onWar
         return value
     }
 
-    root.walkDecls(decl => {
+    walkDeclarations(root, ignore, decl => {
         // 保留行内注释，但不能用旧原文覆盖上游插件已经修改的值。
         const original = decl.raws.value
         const raw = original && original.value === decl.value ? original.raw : decl.value
         // 包含转义的尺寸也可能表示 px，不能直接跳过。
         if (!/px|\\/i.test(raw)) return
-        const allowed = unit === '%' ? percentageGuard(decl.prop) : undefined
+        const allowed = unit === '%' ? percentageGuard(decl.prop, strictPercent) : undefined
         const tokens = tokenizer({ css: raw })
         let output = ''
         let start = 0

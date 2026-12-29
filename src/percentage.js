@@ -11,9 +11,13 @@ const layoutProperties = [
     /^grid-(?:auto|template)-(?:columns|rows)$/
 ]
 const mathFunctions = new Set(['calc', 'min', 'max', 'clamp', 'var', 'env', 'fit-content'])
+// 水平书写模式下仅保留以包含块宽度为参考的常见属性。
+const widthBased = /^(?:(?:min-|max-)?width|left|right|(?:margin|padding)(?:-(?:top|bottom|left|right))?)$/
+const deny = () => false
 
-function percentageGuard(property) {
+function percentageGuard(property, strict = false) {
     const prop = property.toLowerCase()
+    if (strict && !widthBased.test(prop)) return deny
     const grid = prop.startsWith('grid-')
     const allowed = [layoutProperties.some(pattern => pattern.test(prop))]
     // 跟踪括号层级，避免将未知函数中的长度或 translateZ 的长度替换为百分比。

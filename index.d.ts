@@ -15,6 +15,7 @@ export interface ConversionWarning {
 }
 
 type NumericInput = number | `${number}`
+type Pattern = string | readonly string[]
 
 export interface ConvertOptions {
     /** 目标单位，默认 vw */
@@ -27,8 +28,25 @@ export interface ConvertOptions {
     base?: NumericInput
     /** 小数位数，取 0 至 10 的整数，默认 4 */
     precision?: NumericInput
+    /** 舍入后去掉小数末尾的零，默认 false */
+    trimZeros?: boolean
+    /** 百分比参考宽度，默认沿用 width */
+    percentBase?: NumericInput
+    /** 百分比仅转换宽度、左右偏移和常用内外边距，默认 false */
+    strictPercent?: boolean
     /** 保留绝对值不超过 1px 的尺寸，默认 true */
     keepSmall?: boolean
+    /** 尺寸绝对值的下限和上限均包含边界，仍遵循 keepSmall */
+    minPx?: NumericInput
+    maxPx?: NumericInput
+    /** 只转换匹配的属性，* 匹配任意片段 */
+    includeProperties?: Pattern
+    /** 排除匹配的属性，优先于 includeProperties */
+    ignoreProperties?: Pattern
+    /** 匹配选择器时跳过整条规则（含子树） */
+    ignoreSelectors?: Pattern
+    /** 是否处理 CSS 自定义属性定义，默认 true */
+    convertCustomProperties?: boolean
     /** 接收转换时的警告 */
     onWarning?: (warning: ConversionWarning) => void
     /** @deprecated 请使用 unit */
@@ -47,6 +65,8 @@ export interface FileOptions extends ConvertOptions {
 export interface DirectoryOptions extends FileOptions {
     /** 同时读写的文件数，取 1 到 16 的整数，默认 4 */
     concurrency?: number
+    /** 相对于输入目录的排除模式，支持 glob，单文件不适用 */
+    exclude?: Pattern
 }
 
 export interface ConversionChange {

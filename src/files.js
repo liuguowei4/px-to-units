@@ -1,9 +1,23 @@
 const fs = require('node:fs/promises')
 const os = require('node:os')
 const path = require('node:path')
+const picomatch = require('picomatch')
 const { convertResolved, resolveOptions } = require('./converter')
 
 const outputCacheLimit = 4 * 1024 * 1024
+
+function directoryFilter(exclude) {
+    if (exclude === undefined) return
+    const patterns = Array.isArray(exclude) ? exclude : [exclude]
+    if (patterns.some(pattern => typeof pattern !== 'string' || !pattern.trim())) {
+        throw new TypeError('exclude 必须是非空的路径匹配模式或模式数组')
+    }
+    if (patterns.length) {
+        return picomatch(patterns.map(pattern => pattern.replaceAll('\\', '/')), {
+            dot: true, nonegate: true, windows: false
+        })
+    }
+}
 
 function fileOptions(options) {
     const { path: input, output, concurrency = 4 } = options
@@ -18,10 +32,11 @@ function fileOptions(options) {
     }
     const settings = resolveOptions(options)
     const suffix = settings.unit === '%' ? 'percent' : settings.unit
-    return { input, output, settings, suffix, concurrency }
+    return { input, output, settings, suffix, concurrency, exclude: directoryFilter(options.exclude) }
 }
 
-function singleJob({ input, output, suffix }) {
+function singleJob({ input, output, suffix, exclude }) {
+    if (exclude) throw new Error('exclude 只适用于目录输入')
     const { dir, name } = path.parse(input)
     return { input, target: output ?? path.join(dir, `${name}.${suffix}.css`) }
 }
@@ -48,7 +63,7 @@ function* batches(jobs, concurrency) {
     for (let i = 0; i < jobs.length; i += concurrency) yield jobs.slice(i, i + concurrency)
 }
 
-async function directoryJobs({ input, output, suffix, concurrency }, preview) {
+async function directoryJobs({ input, output, suffix, concurrency, exclude }, mode) {
     const source = await fs.realpath(input)
     if (!output && source === path.parse(source).root) {
         throw new Error('转换根目录时请指定 output')
@@ -68,6 +83,7 @@ async function directoryJobs({ input, output, suffix, concurrency }, preview) {
         entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
         for (const entry of entries) {
             const input = path.join(dir, entry.name)
+            if (exclude && exclude(path.relative(source, input).split(path.sep).join('/'))) continue
             const target = path.join(out, entry.name)
             if (entry.isDirectory()) {
                 if (entry.name === 'node_modules' || entry.name === '.git') continue
@@ -78,7 +94,7 @@ async function directoryJobs({ input, output, suffix, concurrency }, preview) {
             }
         }
         // 没有 CSS 的子树不会写入，不应因同名文件阻止其他目录转换。
-        if (jobs.length === start) return
+        if (jobs.length === start && !(mode === 'watch' && dir === source)) return
         const existing = await existingEntry(out)
         if (existing && !existing.isDirectory()) {
             throw new Error(`输出目录不能是文件或符号链接：${out}`)
@@ -86,6 +102,8 @@ async function directoryJobs({ input, output, suffix, concurrency }, preview) {
         if (existing) existingDirs.add(out)
     }
     await visit(source, destination)
+    // 监听可以从空目录开始，且只在源文件有变化时才检查对应的目标文件。
+    if (mode === 'watch') return jobs
     if (!jobs.length) throw new Error(`未找到 CSS 文件：${source}`)
 
     // 新目录下无需逐个 stat，真正落盘时仍然以排他方式创建文件。
@@ -95,7 +113,7 @@ async function directoryJobs({ input, output, suffix, concurrency }, preview) {
                 if (existingDirs.has(path.dirname(job.target))) job.exists = !!await existingEntry(job.target)
             }))
             const conflict = batch.find(job => job.exists)
-            if (!preview && conflict) {
+            if (mode === 'convert' && conflict) {
                 throw Object.assign(new Error(`文件已存在：${conflict.target}`), { code: 'EEXIST', path: conflict.target })
             }
         }
@@ -117,7 +135,7 @@ async function* previewFiles(options) {
     const stat = await fs.stat(config.input)
     let jobs
     if (stat.isDirectory()) {
-        jobs = await directoryJobs(config, true)
+        jobs = await directoryJobs(config, 'preview')
     } else if (stat.isFile()) {
         const job = singleJob(config)
         job.exists = !!await existingEntry(job.target)
@@ -146,7 +164,7 @@ async function writeBatch(batch, write) {
 async function convertDirectory(options) {
     const config = fileOptions(options)
     const { settings, concurrency } = config
-    const jobs = await directoryJobs(config, false)
+    const jobs = await directoryJobs(config, 'convert')
     const tempParent = path.resolve(os.tmpdir())
     let temp
     let cached = 0
@@ -189,4 +207,4 @@ async function convertDirectory(options) {
     }
 }
 
-module.exports = { convertFile, convertDirectory, previewFiles }
+module.exports = { convertFile, convertDirectory, previewFiles, fileOptions, singleJob, directoryJobs, existingEntry }

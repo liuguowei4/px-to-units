@@ -140,6 +140,50 @@ test('百分比嵌套函数按上下文保留尺寸，退出函数后恢复外�
     assert.equal(convert(css, { replace: '%', divisor: 100, precision: 0 }), expected)
 })
 
+test('仅修剪小数末尾多余的零，保留整数末位、显式符号、指数和舍入保护', () => {
+    const options = { unit: 'rem', trimZeros: true, base: 16, keepSmall: false }
+    const css = 'a{margin:1600px -24px +16px 0.25px;padding:16.128px 1.6e31px}'
+    assert.equal(convert(css, options), 'a{margin:100rem -1.5rem +1rem 0.0156rem;padding:1.008rem 1e+30rem}')
+    assert.equal(convert('width:160px', { ...options, precision: 0 }), 'width:10rem')
+    assert.equal(convert('width:16px', { unit: 'rem' }), 'width:1.0000rem')
+    assert.equal(convert('width:0.001px', { ...options, precision: 2 }), 'width:0.001px')
+})
+
+test('绝对值范围包含边界，细线和零值保护仍生效，主动排除的尺寸无警告', () => {
+    const options = { minPx: '4', maxPx: '8', unit: 'rem', trimZeros: true }
+    assert.equal(convert('margin:2px -4px 8px -9px', options), 'margin:2px -0.25rem 0.5rem -9px')
+    assert.equal(convert('margin:1px 0px', { ...options, minPx: 0 }), 'margin:1px 0px')
+    assert.equal(convert('margin:1px 0px', { ...options, minPx: 0, keepSmall: false }), 'margin:0.0625rem 0px')
+    const warnings = []
+    convert('border:2px solid;outline:8px solid', { ...options, unit: '%', onWarning: w => warnings.push(w) })
+    assert.deepEqual(warnings.map(w => w.value), ['8px'])
+})
+
+test('严格百分比仅处理水平书写下常见的参考宽度属性，不能被嵌套函数绕过', () => {
+    const options = { unit: '%', width: 375, percentBase: '300', strictPercent: true, trimZeros: true }
+    const warnings = []
+    const allowed = 'WIDTH:75px;min-width:75px;max-width:75px;left:-75px;right:75px;' +
+        'padding-top:75px;margin:75px; width:calc(100% - var(--gap, 75px));'
+    const blocked = 'height:75px;top:75px;gap:75px;border-radius:75px;transform:translateX(calc(75px + 1px));' +
+        'background-size:75px;grid-template-columns:repeat(2,minmax(75px,1fr));width:custom(75px);'
+    const result = convertWithStats('a{' + allowed + blocked + '}', { ...options, onWarning: w => warnings.push(w) })
+    assert.equal(result.css, 'a{' + allowed.replaceAll('75px', '25%') + blocked + '}')
+    assert.equal(result.count, 8)
+    assert.equal(warnings.length, 8)
+    assert.ok(warnings.every(w => w.code === 'UNSUPPORTED_PERCENTAGE' && /300px.*严格/.test(w.message)))
+    assert.equal(convert('height:75px', { ...options, strictPercent: false }), 'height:25%')
+    assert.equal(convert('height:75px', { ...options, unit: 'vw' }), 'height:20vw')
+    assert.equal(convert('height:75px', { unit: '%', width: 375 }), 'height:20.0000%')
+})
+
+test('无效的精度开关、百分比和像素上下限会在处理前被拒绝', () => {
+    for (const options of [
+        { strictPercent: 'true' }, { trimZeros: 1 }, { percentBase: '0' }, { percentBase: Infinity },
+        { minPx: '' }, { minPx: -1 }, { minPx: Infinity }, { minPx: 32, maxPx: 16 },
+        { maxPx: 0 }, { maxPx: Infinity }, { maxPx: '32px' }
+    ]) assert.throws(() => convert('', options), /trimZeros|strictPercent|percentBase|minPx|maxPx/)
+})
+
 test('低精度保留正负非零尺寸，零值和细线不触发警告', () => {
     const warnings = []
     const css = 'a{margin:8px -4PX +2px 96px;padding:0px -.5px 1px}'

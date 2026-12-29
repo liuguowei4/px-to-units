@@ -12,10 +12,18 @@ const options: plugin.Options = { unit, include: ['src/**', /theme\.css$/], excl
 plugin(options)
 
 const preview: px.ConversionPreview = px.preview(css, { unit: 'rem' })
-const postcssOptions: pxPostcss.Options = { width: 375, onWarning: w => console.warn(w.message) }
+const postcssOptions: pxPostcss.Options = {
+    width: 375, strictPercent: true, percentBase: '320', trimZeros: true,
+    ignoreSelectors: ['.legacy', '.logo*'], ignoreProperties: 'border*',
+    onWarning: w => console.warn(w.message)
+}
 postcss([pxPostcss(postcssOptions)]).process(css)
 postcss([pxPostcss]).process(css)
 
+// @ts-expect-error 属性模式只接受字符串
+px.preview(css, { ignoreProperties: /border/ })
+// @ts-expect-error 严格模式需要布尔值
+pxPostcss({ strictPercent: 'yes' })
 // @ts-expect-error PostCSS 插件不处理 Vite 的路径选项
 pxPostcss({ include: '**/*.css' })
 // @ts-expect-error 并发数需要使用数值

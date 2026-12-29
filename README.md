@@ -6,6 +6,8 @@
 
 网页版复用命令行的换算规则，提供六种常用目标单位。默认保留绝对值不超过 `1px` 的细线，关闭「保留细线」后也会尝试转换这些尺寸。需要批量处理目录时请使用下方命令行工具。
 
+**v3.3.0** 支持[忽略规则](#忽略规则)、[去除小数尾零和严格百分比](#小数与百分比)、[文件监听](#文件监听)。沿用原有配置时，精度、百分比换算和单次转换的写入方式保持不变。
+
 ## 快速开始
 
 推荐 Node.js 22.12 或更高版本。使用 Node.js 20 时，至少需要 20.19。
@@ -59,7 +61,7 @@ npm test
 npm run typecheck
 npm --prefix vscode test
 npm run pack:vscode
-code --install-extension ./vscode/px-to-units-vscode-0.1.1.vsix
+code --install-extension ./vscode/px-to-units-vscode-0.2.0.vsix
 ```
 
 ## PostCSS 插件
@@ -67,7 +69,7 @@ code --install-extension ./vscode/px-to-units-vscode-0.1.1.vsix
 从 v3.2.0 起，使用 PostCSS 8 的项目可以直接加载 `px-to-units/postcss`。
 
 ```sh
-npm install -D postcss@8 px-to-units@^3.2.0
+npm install -D postcss@8 px-to-units@^3.3.0
 ```
 
 在项目的 `postcss.config.cjs` 中加入插件。以下配置会将 `margin: 24px 1px` 转成 `margin: 1.50rem 1px`。
@@ -146,6 +148,8 @@ export default defineConfig({
 | `onWarning` | 每个模块提示一次 | 设置回调以逐个接收[转换提示](#转换保护)，替代默认提示 |
 | `include` / `exclude` | 全部样式入口，跳过 `node_modules` | 支持 glob、正则或两者组成的数组，排除优先 |
 
+Vite、PostCSS 和 Node.js API 还共享下方的[属性与选择器筛选选项](#忽略规则)以及[小数与百分比选项](#小数与百分比)。
+
 ### 样式处理范围
 
 - 支持普通 CSS、CSS Modules、`?inline` 和 Vue 组件样式。SCSS、Less 等先由 Vite 和项目中安装的预处理器编译为 CSS，再进行换算。已有的 PostCSS 配置仍然生效。
@@ -183,6 +187,15 @@ npx px-to-units style.css --unit rem --no-keep-small
 | `--dry-run` | 关闭 | 预览文件路径、改动和警告数量，不写入文件 |
 | `--diff` | 关闭 | 同时显示有变化的行，自动开启 `--dry-run` |
 | `--concurrency` | `4` | 目录读写的并发数，取 1 到 16 的整数 |
+| `--watch` | 关闭 | 首次转换后持续处理新增或修改的 CSS |
+| `--trim-zeros` | 关闭 | 按当前精度舍入后去掉小数末尾的零 |
+| `--percent-base` | 与 `--width` 相同 | 单独指定百分比参考宽度，单位为 px |
+| `--strict-percent` | 关闭 | 换算百分比时保留参考尺寸不明确的值 |
+| `--include-prop` / `--ignore-prop` | 无 | 只转换或排除匹配的属性，可重复 |
+| `--ignore-selector` | 无 | 忽略匹配的选择器所在的整条规则，可重复 |
+| `--no-custom-properties` | 关闭 | 跳过 CSS 自定义属性定义 |
+| `--min-px` / `--max-px` | `0` / 无上限 | 仅转换绝对值在指定范围内的尺寸，包含边界 |
+| `--exclude` | 无 | 相对输入目录排除文件或子目录，支持 glob，可重复 |
 | `-h, --help` | | 查看帮助 |
 | `-v, --version` | | 查看版本 |
 
@@ -198,14 +211,25 @@ npx px-to-units ./src -o ./dist -u rem -p 2
 
 两个预览选项均可用于文件或目录，不会创建输出目录或临时文件。`--diff` 用 `-` 显示输入原文，用 `+` 显示按当前选项转换的结果。即使目标已存在，仍可预览并看到冲突提示。正式写入时会拒绝覆盖。
 
+### 文件监听
+
+```sh
+npx px-to-units card.css -u rem --trim-zeros --watch
+npx px-to-units ./src -o ./dist -w 375 --exclude "vendor/**" --exclude "**/*.min.css" --watch
+```
+
+- 首次扫描后，每 500 毫秒检查一次输入文件信息。仅重新读取新增或有变化的 CSS。可以从空目录开始，编辑器用新文件替换旧文件时也会重新转换。
+- 监听只更新**本次进程创建且仍保持原样**的文件。启动前已存在的输出、手工改过的结果和符号链接都会受到保护。重启监听时建议指定新输出目录。解决冲突后，再保存一次源文件即可重试。
+- 单个 CSS 解析失败时保留上次成功的输出，其他文件继续处理。删除源文件会保留已有输出。按 `Ctrl+C` 退出。不能与 `--dry-run` 或 `--diff` 共用。
+
 ### 输出路径和文件保护
 
 - 单文件默认写到同目录的 `文件名.单位.css`。例如 `card.css` 转成 `card.rem.css`，百分比输出使用 `card.percent.css`。
 - 目录默认写到同级的 `目录名.单位`。例如 `src/ui/card.css` 在默认配置下生成 `src.vw/ui/card.css`。指定 `-o dist` 则生成 `dist/ui/card.css`。
 - 递归查找 `.css` 文件，扩展名不区分大小写。跳过 `.git`、`node_modules`、遍历中遇到的符号链接和本次输出目录。只写转换后的 CSS，不复制图片或改写资源路径。
-- 批量转换会先检查同名冲突并解析所有输入，成功后才创建输出目录并写入。发现已有目标或 CSS 解析错误时，本批不会写入目标目录。如果写入过程中遇到磁盘空间不足等问题，已写入的文件会保留。
-- 目录转换分批读写，最多缓存 4 MiB 的已转换结果，超出预算的部分会暂存到系统临时目录，在任务完成或报错时清理。输入、正在处理的批次和 CSS 解析本身仍需内存。目录里有多个大文件时，可用 `--concurrency 1` 减少同时读取的数据量。
-- 出错时命令返回非零退出码。请更换输出路径或移走旧文件后再运行。
+- 单次批量转换会先检查同名冲突并解析所有输入，成功后才创建输出目录并写入。发现已有目标或 CSS 解析错误时，本批不会写入目标目录。如果写入过程中遇到磁盘空间不足等问题，已写入的文件会保留。
+- 单次目录转换分批读写，最多缓存 4 MiB 的已转换结果，超出预算的部分会暂存到系统临时目录，在任务完成或报错时清理。输入、正在处理的批次和 CSS 解析本身仍需内存。目录里有多个大文件时，可用 `--concurrency 1` 减少同时读取的数据量。
+- 单次转换出错时命令返回非零退出码。请更换输出路径或移走旧文件后再运行。
 
 ## 换算规则
 
@@ -238,6 +262,60 @@ npx px-to-units ./src -o ./dist -u rem -p 2
     background: url("logo-32px.png") 5.0000vw 0;
 }
 ```
+
+### 忽略规则
+
+使用独立的 CSS 注释控制局部转换。指令会保留在原文中。
+
+```css
+.card {
+    /* px-to-units-ignore-next */
+    padding: 20px;
+    width: 75px;
+}
+
+/* px-to-units-disable */
+.logo { width: 120px; height: 60px; }
+/* px-to-units-enable */
+```
+
+这里只换算 `75px`。`ignore-next` 会跳过同一层的下一条声明、样式规则或 at 规则，中间可以有普通注释。`disable` 和 `enable` 可嵌套，作用范围到同层配对的启用指令或当前块结尾。字符串和声明值内部的注释不会触发指令。使用构建插件时，请确保上游工具仍保留这些注释。
+
+```js
+const { convert } = require('px-to-units')
+const css = convert('.card{padding:24px;border:2px solid}.logo{width:32px}', {
+    unit: 'rem',
+    trimZeros: true,
+    ignoreProperties: ['border*', 'box-shadow'],
+    ignoreSelectors: ['.logo', '.vendor-*'],
+    convertCustomProperties: false,
+    minPx: 2,
+    maxPx: 640
+})
+// .card{padding:1.5rem;border:2px solid}.logo{width:32px}
+```
+
+- `includeProperties`、`ignoreProperties` 和 `ignoreSelectors` 接受一个字符串或字符串数组，按完整名称匹配，`*` 表示任意片段。普通属性名不区分大小写，自定义属性名和选择器区分大小写。排除优先。省略 `includeProperties` 表示不限属性，空数组表示不转换任何属性。
+- 分组选择器只要有一项匹配，就跳过整组及其嵌套规则。`convertCustomProperties: false` 跳过 `--gap: 16px` 这样的定义，其他属性中 `var(--gap, 16px)` 的回退值仍可转换。
+- `minPx` 和 `maxPx` 按绝对值筛选，仍遵循 `keepSmall`。例如要转换 0.5px 至 10px，可设置 `minPx: 0.5, maxPx: 10, keepSmall: false`。主动忽略的值不计数、不发出警告。
+- `convertDirectory` 与目录形式的 `previewFiles` 支持 `exclude: ['vendor/**', '**/*.min.css']`。路径相对于输入目录，单文件不能传此选项。命令行的通配模式请加引号。
+
+### 小数与百分比
+
+`trimZeros: true` 或 `--trim-zeros` 会先按 `precision` 舍入，再将 `1.5000rem` 简化为 `1.5rem`、`10.0000vw` 简化为 `10vw`。整数末尾的零和非零值舍入保护仍然保留。
+
+```sh
+npx px-to-units card.css -u "%" --percent-base 375 --strict-percent --trim-zeros --diff
+```
+
+```diff
+-.card { width: 75px; height: 75px; transform: translateX(75px); }
++.card { width: 20%; height: 75px; transform: translateX(75px); }
+```
+
+`percentBase` 只影响百分比，默认沿用 `width`。请填写实际参考容器的宽度。上例的高度与平移量可能分别依赖容器高度和元素自身的尺寸，因此严格模式会保留它们并提示位置。
+
+`strictPercent: true` 以水平书写模式为前提，仅换算 `width`、`min-width`、`max-width`、`left`、`right`、`margin`、`padding` 和内外边距的物理方向长写。原有的函数限制继续生效。工具无法读取页面布局，嵌套容器的实际宽度仍需自行确认。
 
 ### 转换保护
 

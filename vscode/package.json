@@ -2,7 +2,7 @@
   "name": "px-to-units-vscode",
   "displayName": "PX to Units",
   "description": "在样式中预览和转换 px 尺寸，支持多选区、多光标、快捷键和自定义设计稿尺寸。",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "publisher": "liuguowei4",
   "private": true,
   "license": "ISC",
@@ -169,6 +169,66 @@
           "type": "boolean",
           "default": true,
           "description": "保留绝对值不超过 1px 的尺寸。关闭后仍然保留零值。",
+          "scope": "resource"
+        },
+        "pxToUnits.trimZeros": {
+          "type": "boolean",
+          "default": false,
+          "description": "按设定精度舍入后去掉小数末尾的零，例如 1.5000rem 转为 1.5rem。",
+          "scope": "resource"
+        },
+        "pxToUnits.strictPercent": {
+          "type": "boolean",
+          "default": false,
+          "description": "百分比仅换算宽度、左右定位和常用内外边距。其他尺寸保留原值，悬停可查看原因。",
+          "scope": "resource"
+        },
+        "pxToUnits.percentBase": {
+          "type": ["number", "null"],
+          "exclusiveMinimum": 0,
+          "default": null,
+          "description": "百分比参考容器宽度，单位为 px。留空时使用设计稿宽度。",
+          "scope": "resource"
+        },
+        "pxToUnits.minPx": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0,
+          "description": "待转换尺寸绝对值的下限（含），仍遵循细线保护。",
+          "scope": "resource"
+        },
+        "pxToUnits.maxPx": {
+          "type": ["number", "null"],
+          "exclusiveMinimum": 0,
+          "default": null,
+          "description": "待转换尺寸绝对值的上限（含），留空时不限制。",
+          "scope": "resource"
+        },
+        "pxToUnits.includeProperties": {
+          "type": ["array", "null"],
+          "items": { "type": "string", "minLength": 1 },
+          "default": null,
+          "description": "只转换匹配的属性，支持 *。默认不限制，空数组表示不转换任何属性。",
+          "scope": "resource"
+        },
+        "pxToUnits.ignoreProperties": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "default": [],
+          "description": "忽略的属性，例如 border*。优先于 includeProperties。",
+          "scope": "resource"
+        },
+        "pxToUnits.ignoreSelectors": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "default": [],
+          "description": "任一选择器匹配就跳过整组规则及嵌套内容，例如 .logo 和 .vendor*。",
+          "scope": "resource"
+        },
+        "pxToUnits.convertCustomProperties": {
+          "type": "boolean",
+          "default": true,
+          "description": "处理 CSS 自定义属性定义中的 px 值。百分比保护仍然生效。",
           "scope": "resource"
         },
         "pxToUnits.hover": {

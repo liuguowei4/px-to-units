@@ -1,7 +1,7 @@
 {
   "name": "px-to-units",
-  "version": "3.2.0",
-  "description": "将 CSS 中的 px 转为 vw、vh、rem 等单位，支持转换预览、批量转换、Node.js API、PostCSS 和 Vite 插件",
+  "version": "3.3.0",
+  "description": "将 CSS 中的 px 转为 vw、vh、rem 等单位，支持忽略规则、转换预览、批量转换、文件监听及 PostCSS 和 Vite 插件",
   "main": "index.js",
   "types": "./index.d.ts",
   "exports": {
@@ -56,6 +56,7 @@
   },
   "dependencies": {
     "@csstools/css-tokenizer": "^4.0.3",
+    "picomatch": "^4.0.7",
     "postcss": "^8.5.35"
   },
   "peerDependencies": {

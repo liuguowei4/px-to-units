@@ -9,6 +9,8 @@ const warnings: ConversionWarning[] = []
 const unit: Unit = 'dvh'
 const options: ConvertOptions = {
     unit, height: 812, precision: 2,
+    minPx: '2', maxPx: 240, trimZeros: true, includeProperties: ['margin*', 'padding*'] as const,
+    ignoreSelectors: '.vendor', convertCustomProperties: false,
     onWarning(warning) {
         warnings.push(warning)
         const code: 'UNSUPPORTED_PERCENTAGE' | 'ROUNDED_TO_ZERO' = warning.code
@@ -23,7 +25,7 @@ const css: string = convert('a { height: 192px }')
 const result: string = convert(css, options)
 const input: FileOptions = { ...options, path: 'a.css' }
 const file: string = await convertFile(input)
-const dir: DirectoryOptions = { ...options, path: 'src', concurrency: 4 }
+const dir: DirectoryOptions = { ...options, path: 'src', concurrency: 4, exclude: ['vendor/**', '**/*.min.css'] }
 const files: string[] = await convertDirectory(dir)
 const plugin: Plugin = pxToUnits({ ...options, include: 'src/**' })
 const change: ConversionChange = preview(css, options).changes[0]
@@ -38,6 +40,10 @@ const processed = await postcss([pxPostcss(options)]).process(css, { from: undef
 pxPostcss({ unit: 'em' })
 // @ts-expect-error 预览文件需要输入路径
 previewFiles({})
+// @ts-expect-error 目录排除模式只支持路径字符串或数组
+convertDirectory({ path: 'src', exclude: [false] })
+// @ts-expect-error 去尾零设置需要布尔值
+preview(css, { trimZeros: 1 })
 // @ts-expect-error 只支持指定的目标单位
 convert(css, { unit: 'px' })
 // @ts-expect-error 不允许带单位的设计稿尺寸

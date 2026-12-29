@@ -56,3 +56,25 @@ test('网页仅为输入计数，低精度时隐藏会导致归零的参考式',
     assert.equal(result.count, 0)
     assert.equal(result.warnings.ROUNDED_TO_ZERO, 1)
 })
+
+test('网页去掉小数尾零时同步更新单值、CSS 和参考公式，不改变精度保护', () => {
+    const options = { unit: 'rem', precision: 4, trimZeros: true }
+    assert.equal(runWorker('24', options).css, '1.5rem')
+    const result = runWorker('margin:16px 40px;', options)
+    assert.equal(result.css, 'margin:1rem 2.5rem;')
+    assert.equal(result.formula, '100px ≈ 6.25rem')
+    const rounded = runWorker('2px', { ...options, precision: 0 })
+    assert.equal(rounded.css, '2px')
+    assert.equal(rounded.warnings.ROUNDED_TO_ZERO, 1)
+})
+
+test('网页严格百分比按宽度试算，提示高度和平移，忽略注释保护的声明不计入警告', () => {
+    const options = { unit: '%', width: 400, trimZeros: true, strictPercent: true }
+    assert.equal(runWorker('80px', options).css, '20%')
+    const source = '.a{width:80px;height:80px;transform:translateX(80px);/* px-to-units-ignore-next */top:80px}'
+    const result = runWorker(source, options)
+    assert.equal(result.css, source.replace('width:80px', 'width:20%'))
+    assert.equal(result.count, 1)
+    assert.equal(result.warnings.UNSUPPORTED_PERCENTAGE, 2)
+    assert.equal(result.formula, '100px ≈ 25%')
+})

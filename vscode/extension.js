@@ -8,8 +8,12 @@ const cache = new WeakMap()
 
 function getOptions(document) {
     const config = vscode.workspace.getConfiguration('pxToUnits', document.uri)
-    const keys = ['unit', 'width', 'height', 'base', 'precision', 'keepSmall', 'hover']
-    return Object.fromEntries(keys.map(key => [key, config.get(key)]))
+    const keys = [
+        'unit', 'width', 'height', 'base', 'precision', 'keepSmall', 'hover', 'trimZeros',
+        'strictPercent', 'percentBase', 'minPx', 'maxPx', 'includeProperties',
+        'ignoreProperties', 'ignoreSelectors', 'convertCustomProperties'
+    ]
+    return Object.fromEntries(keys.map(key => [key, config.get(key) ?? undefined]))
 }
 
 function inspect(document, options) {
@@ -33,7 +37,10 @@ function unitChoice(document, first, options, unit) {
         if (unit === '%') {
             item = inspect(document, { ...options, unit }).find(candidate => candidate.start === first.start)
         } else {
-            item = analyze('width:' + first.raw, { ...options, unit, includeSkipped: true })[0]
+            // 选中项已经通过原属性筛选，临时试算用的 width 不再参与筛选。
+            item = analyze('width:' + first.raw, {
+                ...options, unit, includeSkipped: true, includeProperties: undefined, ignoreProperties: undefined
+            })[0]
             if (item?.warning) detail = '按当前精度会舍入为零。请提高小数精度。'
         }
     }

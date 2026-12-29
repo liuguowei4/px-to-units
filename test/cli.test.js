@@ -21,7 +21,7 @@ async function workspace(t) {
 }
 
 function run(cwd, ...args) {
-    const result = spawnSync(process.execPath, [cli, ...args], { cwd, encoding: 'utf8' })
+    const result = spawnSync(process.execPath, [cli, ...args], { cwd, encoding: 'utf8', timeout: 15000 })
     assert.ifError(result.error)
     assert.notEqual(result.status, null, result.signal)
     return result
@@ -42,6 +42,9 @@ test('CLI 直接显示版本和帮助，无需输入文件', async t => {
     assert.match(help.stdout, /--dry-run/)
     assert.match(help.stdout, /--diff/)
     assert.match(help.stdout, /--concurrency/)
+    for (const flag of ['--watch', '--trim-zeros', '--strict-percent', '--percent-base', '--ignore-prop', '--exclude']) {
+        assert.ok(help.stdout.includes(flag))
+    }
 })
 
 test('CLI 拒绝缺少输入路径、无效单位、无效数值和未知选项', async t => {
@@ -57,6 +60,12 @@ test('CLI 拒绝缺少输入路径、无效单位、无效数值和未知选项'
         ['a.css', '--concurrency', '17', '--dry-run'],
         ['a.css', '--concurrency', '2.5', '--diff'],
         ['a.css', '--concurrency', '2x'],
+        ['a.css', '--watch', '--dry-run'],
+        ['a.css', '--watch', '--diff'],
+        ['a.css', '--watch', '-o', 'a.css'],
+        ['a.css', '--exclude', '*.css'],
+        ['a.css', '--min-px', '8', '--max-px', '4'],
+        ['a.css', '--percent-base', '0'],
         ['a.css', '--unknown']
     ]) {
         assert.notEqual(run(cwd, ...args).status, 0, args.join(' '))
@@ -237,4 +246,37 @@ test('预览遇到 CSS 错误返回非零退出码且无写入', async t => {
     assert.notEqual(result.status, 0)
     assert.match(result.stderr, /b\.css/)
     assert.deepEqual(await fs.readdir(cwd), ['src'])
+})
+
+test('CLI 支持组合筛选、重复选项、注释、尺寸范围和小数去尾零', async t => {
+    const cwd = await workspace(t)
+    const source = '.logo{margin:32px}a{--gap:24px;/* px-to-units-ignore-next */width:64px;' +
+        'margin:2px -8px 24px 48px;border:4px solid;height:24px;left:8px}'
+    await fs.writeFile(path.join(cwd, 'a.css'), source)
+    const result = run(cwd, 'a.css', '-u', 'rem', '--trim-zeros', '--no-custom-properties',
+        '--ignore-selector', '.logo', '--ignore-prop', 'border*', '--ignore-prop', 'height',
+        '--include-prop', '*', '--min-px', '8', '--max-px', '24')
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(await fs.readFile(path.join(cwd, 'a.rem.css'), 'utf8'),
+        source.replace('-8px 24px', '-0.5rem 1.5rem').replace('left:8px', 'left:0.5rem'))
+})
+
+test('目录排除规则同时应用于预览与写入，百分比严格模式提示具体位置和参考宽度', async t => {
+    const cwd = await workspace(t)
+    const src = path.join(cwd, 'src')
+    await fs.mkdir(path.join(src, 'vendor'), { recursive: true })
+    await fs.writeFile(path.join(src, 'vendor', 'bad.css'), 'bad{')
+    await fs.writeFile(path.join(src, 'b.min.css'), 'bad{')
+    await fs.writeFile(path.join(src, 'a.css'), 'a{width:24px;height:24px}')
+    const args = ['src', '-u', '%', '--percent-base', '120', '--strict-percent', '--trim-zeros',
+        '--exclude', 'vendor/**', '--exclude', '**/*.min.css']
+    const diff = run(cwd, ...args, '--diff')
+    assert.equal(diff.status, 0, diff.stderr)
+    assert.match(diff.stderr, /a\.css:1:21 .*120px.*严格/)
+    assert.match(diff.stdout, /\+a\{width:20%;height:24px\}/)
+    assert.match(diff.stdout, /共 1 个 CSS 文件，1 个有变化，转换 1 处，1 条警告/)
+    const result = run(cwd, ...args)
+    assert.equal(result.status, 0, result.stderr)
+    assert.deepEqual(await fs.readdir(src + '.percent'), ['a.css'])
+    assert.equal(await fs.readFile(path.join(src + '.percent', 'a.css'), 'utf8'), 'a{width:20%;height:24px}')
 })

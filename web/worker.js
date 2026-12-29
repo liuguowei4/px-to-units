@@ -2,7 +2,7 @@ import { convertWithStats } from '../src/converter.js'
 
 self.onmessage = ({ data: { id, source, options } }) => {
     try {
-        // 单值试算按设计稿宽度计算百分比，独立于用户的 CSS 属性。
+        // 单值试算按参考宽度计算百分比，严格模式也适用。
         const single = /^([+-]?(?:\d*\.)?\d+)(?:px)?$/i.exec(source.trim())
         const prefix = 'width:'
         const input = single ? prefix + single[1] + 'px' : source

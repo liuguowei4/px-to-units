@@ -68,7 +68,7 @@
       <div class="reference">
         <span class="label" id="dimension">设计稿宽度</span>
         <div class="sizes">
-          <label class="field" ><input name="width" aria-label="设计稿宽度" inputmode="decimal" value="1920" autocomplete="off"><span>px</span></label>
+          <label class="field"><input name="width" aria-label="设计稿宽度" inputmode="decimal" value="1920" autocomplete="off"><span>px</span></label>
           <label class="field" hidden><input name="height" aria-label="设计稿高度" inputmode="decimal" value="1080" autocomplete="off"><span>px</span></label>
           <label class="field" hidden><input name="base" aria-label="根字号" inputmode="decimal" value="16" autocomplete="off"><span>px</span></label>
         </div>
@@ -81,10 +81,11 @@
           <button type="button" id="more" aria-label="增加小数位数"><svg class="icon i-plus" aria-hidden="true"><use href="#ic-plus"/></svg></button>
         </div>
       </div>
-      <label class="threshold">
-        <span class="label">保留细线</span>
-        <span><input type="checkbox" name="keepSmall" role="switch" checked><i></i>≤ 1px</span>
-      </label>
+      <div class="switches">
+        <label title="保留绝对值不超过 1px 的尺寸"><input type="checkbox" name="keepSmall" role="switch" checked><i></i>保留细线 <small>≤ 1px</small></label>
+        <label title="例如将 1.5000rem 显示为 1.5rem"><input type="checkbox" name="trimZeros" role="switch"><i></i>去掉小数尾零</label>
+        <label hidden title="仅换算宽度、左右定位及内外边距"><input type="checkbox" name="strictPercent" role="switch"><i></i>严格百分比</label>
+      </div>
       <button type="reset" class="reset" title="重置转换设置"><svg class="icon i-reset" aria-hidden="true"><use href="#ic-reset"/></svg>重置</button>
     </form>
     <section class="workspace panel" aria-label="代码转换">
@@ -132,13 +133,16 @@
       <p>输入单个尺寸（如 <code>16px</code>）或粘贴 CSS 代码，也可以点击「导入」或拖入一个 .css 文件。文件内容只在本机处理。</p>
       <h3>选择换算方式</h3>
       <dl>
-        <dt>vw / %</dt><dd>像素值 ÷ 设计稿宽度 × 100</dd>
+        <dt>vw</dt><dd>像素值 ÷ 设计稿宽度 × 100</dd>
+        <dt>%</dt><dd>像素值 ÷ 参考容器宽度 × 100</dd>
         <dt>vh</dt><dd>像素值 ÷ 设计稿高度 × 100</dd>
         <dt>rem</dt><dd>像素值 ÷ 根字号</dd>
         <dt>vmin / vmax</dt><dd>像素值 ÷ 设计稿短边或长边 × 100</dd>
       </dl>
-      <p>百分比只换算宽高、间距、定位等可识别的布局尺寸。边框线宽、阴影、字号和自定义属性等保留原值。百分比的实际显示尺寸取决于属性和容器。</p>
-      <p>开启「保留细线」会跳过绝对值不超过 1px 的尺寸，0px 始终保留。若非零尺寸会舍入为零，工具会保留原值。增大小数位数即可提高精度。</p>
+      <p>换算百分比时，建议填入元素实际参考的容器宽度。高度、平移等属性的百分比可能取决于其他尺寸。开启「严格百分比」后，只换算宽度及其上下限、左右定位，以及 <code>margin</code>、<code>padding</code> 和它们的上下左右四边写法。</p>
+      <p>开启「保留细线」会跳过绝对值不超过 1px 的尺寸，0px 始终保留。如果非零尺寸会舍入为零，工具会保留原值。开启「去掉小数尾零」可将 <code>1.5000rem</code> 简写为 <code>1.5rem</code>。</p>
+      <h3>跳过部分样式</h3>
+      <p>在声明或规则前添加 <code>/* px-to-units-ignore-next */</code> 可跳过这一项。要保留一段样式，可在同一层级用 <code>/* px-to-units-disable */</code> 和 <code>/* px-to-units-enable */</code> 包住它。</p>
       <h3>获取结果</h3>
       <p>语法无误时，可复制结果或另存 CSS 文件。选择器、媒体查询条件、注释、字符串和图片地址不参与转换。</p>
       <a href="https://github.com/liuguowei4/px-to-units#readme" target="_blank" rel="noopener noreferrer">查看命令行和批量转换说明 <svg class="icon i-external" aria-hidden="true"><use href="#ic-external"/></svg></a>
