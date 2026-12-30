@@ -46,6 +46,28 @@ async function workspace(t) {
     return { file: name => path.join(dir, name), start }
 }
 
+test('监听会发现配置新增、修改和移除，配置损坏时保留上次结果', async t => {
+    const { file, start } = await workspace(t)
+    const config = file('px-to-units.config.json')
+    const read = () => fs.readFile(file('out.css'), 'utf8')
+    await fs.writeFile(file('a.css'), 'a{width:192px;font-size:16px}')
+    const watcher = start('a.css', '-o', 'out.css', '--trim-zeros')
+    await watcher.wait(/正在监听/)
+    assert.equal(await read(), 'a{width:10vw;font-size:0.8333vw}')
+    await fs.writeFile(config, '{"mixed":true}')
+    await watcher.wait(/项目配置已变更[\s\S]*已更新/)
+    assert.equal(await read(), 'a{width:10vw;font-size:1rem}')
+    await fs.writeFile(config, '{"rules":{"width":"bad"}}')
+    await watcher.wait(/监听扫描失败.*rules/)
+    assert.equal(await read(), 'a{width:10vw;font-size:1rem}')
+    await fs.writeFile(config, '{"rules":{"width":false,"font-size":"rem"},"base":8}')
+    await watcher.wait(/(项目配置已变更[\s\S]*?已更新[\s\S]*?){2}/)
+    assert.equal(await read(), 'a{width:192px;font-size:2rem}')
+    await fs.unlink(config)
+    await watcher.wait(/(项目配置已变更[\s\S]*?已更新[\s\S]*?){3}/)
+    assert.equal(await read(), 'a{width:10vw;font-size:0.8333vw}')
+})
+
 test('单文件监听支持原子保存，语法错误保留上次结果，手工修改的输出不会被覆盖', async t => {
     const { file, start } = await workspace(t)
     const input = file('a.css')

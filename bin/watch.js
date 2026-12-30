@@ -54,19 +54,16 @@ async function save(target, css, written) {
 }
 
 async function watch(options, flushWarnings) {
-    const config = fileOptions(options)
-    const { input, settings, concurrency } = config
+    const { path: input } = options
     const stat = await fs.lstat(input)
     if (!stat.isDirectory() && !stat.isFile()) throw new Error('监听输入必须是普通文件或目录')
-    const single = stat.isFile() ? singleJob(config) : null
-    if (single && path.relative(input, single.target) === '') throw new Error('输出文件不能与输入文件相同')
-
-    const sourceDir = single ? path.dirname(path.resolve(input)) : path.resolve(input)
-    const outputParent = path.dirname(path.resolve(single?.target ?? config.output ?? input))
+    const sourceDir = stat.isFile() ? path.dirname(path.resolve(input)) : path.resolve(input)
+    const outputParent = path.dirname(path.resolve(options.output ?? input))
     const roots = new Map()
     for (const dir of new Set([sourceDir, outputParent])) roots.set(dir, await resolveDirectory(dir))
     const written = new Map()
     let seen = new Map()
+    let previousConfig
     let stopped = false
     const stop = () => { stopped = true }
 
@@ -75,7 +72,18 @@ async function watch(options, flushWarnings) {
         for (const [dir, expected] of roots) {
             if (path.relative(expected, await resolveDirectory(dir))) throw new Error(`监听路径指向已改变：${dir}`)
         }
+        const config = fileOptions(options, stat.isDirectory())
+        const { project, settings, concurrency } = config
+        const single = stat.isFile() ? singleJob(config) : null
+        if (single && path.relative(input, single.target) === '') throw new Error('输出文件不能与输入文件相同')
         const jobs = single ? [single] : await directoryJobs(config, 'watch')
+        // 仅在新配置通过校验后重新转换，错误配置不会污染上一轮的结果。
+        const signature = JSON.stringify([project.filename, project.options])
+        if (previousConfig !== undefined && previousConfig !== signature) {
+            seen.clear()
+            console.log('项目配置已变更，重新转换')
+        }
+        previousConfig = signature
         const next = new Map()
         async function update({ input, target }) {
             try {

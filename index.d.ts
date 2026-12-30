@@ -17,9 +17,7 @@ export interface ConversionWarning {
 type NumericInput = number | `${number}`
 type Pattern = string | readonly string[]
 
-export interface ConvertOptions {
-    /** 目标单位，默认 vw */
-    unit?: Unit
+export interface ConversionSettings {
     /** 设计稿宽度，默认 1920 */
     width?: NumericInput
     /** 设计稿高度，默认 1080 */
@@ -39,6 +37,24 @@ export interface ConvertOptions {
     /** 尺寸绝对值的下限和上限均包含边界，仍遵循 keepSmall */
     minPx?: NumericInput
     maxPx?: NumericInput
+}
+
+/** false 保留原值。自定义规则仅覆盖当前声明的换算设置。 */
+export type RuleAction = ({ unit: Unit } & ConversionSettings) | { unit: false }
+export type ConversionRule = RuleAction & { property: Pattern; selector?: Pattern }
+export type ConversionRules = Readonly<Record<string, Unit | false | RuleAction>> | readonly ConversionRule[]
+
+export interface ProjectConfig extends ConversionSettings {
+    /** 未命中规则时使用的目标单位，默认 vw */
+    unit?: Unit
+    /** 启用内置混合预设，默认 false */
+    mixed?: boolean
+    /** 属性映射或有序规则，自定义规则优先于混合预设 */
+    rules?: ConversionRules
+    /** 相对于配置所在目录的排除模式 */
+    exclude?: Pattern
+    /** 目录读写并发数，默认 4 */
+    concurrency?: number
     /** 只转换匹配的属性，* 匹配任意片段 */
     includeProperties?: Pattern
     /** 排除匹配的属性，优先于 includeProperties */
@@ -47,6 +63,11 @@ export interface ConvertOptions {
     ignoreSelectors?: Pattern
     /** 是否处理 CSS 自定义属性定义，默认 true */
     convertCustomProperties?: boolean
+}
+
+export interface ConvertOptions extends Omit<ProjectConfig, 'exclude' | 'concurrency'> {
+    /** 默认自动查找项目配置，传 false 关闭查找，也可指定 JSON 文件路径 */
+    config?: string | false
     /** 接收转换时的警告 */
     onWarning?: (warning: ConversionWarning) => void
     /** @deprecated 请使用 unit */
@@ -73,6 +94,9 @@ export interface ConversionChange {
     property: string
     before: string
     after: string
+    /** 命中自定义规则或内置预设时返回实际单位和规则来源 */
+    unit?: Unit
+    rule?: string
     /** 原文行号，从 1 开始 */
     line: number
     /** 原文列号，从 1 开始 */
@@ -96,6 +120,12 @@ export interface FilePreview {
     count: number
     warningCount: number
 }
+
+/** 读取最近或显式指定的项目配置。自动查找未命中时返回 undefined。 */
+export function loadConfig(options?: { cwd?: string; config?: string | false }): {
+    filename: string
+    options: ProjectConfig
+} | undefined
 
 /** 转换 CSS 声明值中的 px 尺寸，返回 CSS 字符串。 */
 export function convert(css: string, options?: ConvertOptions): string

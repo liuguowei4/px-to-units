@@ -118,6 +118,12 @@ h1 { font-size: clamp(32px, 3vw, 40px); line-height: 1.26; font-weight: 700; let
 .segments input:focus-visible + span, .switches input:focus-visible + i, .scroll-sync:focus-within { outline: 2px solid var(--focus); outline-offset: 1px }
 .reference { width: clamp(146px, 15vw, 206px) }
 .sizes { gap: 6px }
+.mixed .reference { min-width: 164px }
+.mixed .sizes { gap: 4px }
+.mixed .sizes .field { padding-inline: 5px }
+.mixed .sizes span { display: none }
+#mixed-note { margin: 12px 4px 0; color: var(--text); font-size: 13px; line-height: 1.7 }
+#mixed-note code { color: var(--blue); font-weight: 600 }
 .field {
   gap: 4px; color: var(--muted); border: 1px solid var(--line); border-radius: 9px;
   height: 42px; background: var(--paper); padding: 0 12px; font: 13px var(--mono);
@@ -224,10 +230,14 @@ dd { margin-left: 18px }
   .editor .cm-content { padding-block: 9px }
   footer { padding-block: 8px }
 }
+@media (min-width: 931px) {
+  .options.mixed { gap: 14px }
+  .mixed .reference { width: clamp(176px, 18vw, 228px) }
+}
 @media (max-width: 1120px) {
   .wrap { width: 94% }
   .options { padding-inline: 18px; gap: 14px }
-  .segments span { padding-inline: 10px; min-width: 40px }
+  .segments span { padding-inline: 6px; min-width: 34px }
   .reset::before { margin-right: 6px }
   .bar, .status { padding-inline: 18px }
   .actions { gap: 14px }
@@ -281,6 +291,9 @@ dd { margin-left: 18px }
   .art { width: 43%; max-width: 184px; right: -16px; top: 13px }
   .hero p { margin-top: 14px }
   .options { padding: 14px; grid-template-columns: 1fr 1fr; gap: 13px 16px }
+  .options.mixed { grid-template-columns: minmax(164px, 1.5fr) minmax(0, 1fr) }
+  .mixed .stepper button { width: 24px }
+  #mixed-note { font-size: 12px }
   .label { font-size: 12px; margin-bottom: 6px }
   .segments span { font-size: 12px; padding-inline: 4px; min-width: 0 }
   .switches { min-height: 0; font-size: 12px }

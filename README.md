@@ -4,9 +4,9 @@
 
 **[打开在线转换器](https://liuguowei4.github.io/px-to-units/)** · 无需安装，可输入单个尺寸、粘贴 CSS 或拖入一个 CSS 文件，实时查看、复制和下载结果。代码仅在浏览器本地处理。
 
-网页版复用命令行的换算规则，提供六种常用目标单位。默认保留绝对值不超过 `1px` 的细线，关闭「保留细线」后也会尝试转换这些尺寸。需要批量处理目录时请使用下方命令行工具。
+网页版提供六种常用单位和「混合」预设。默认保留绝对值不超过 `1px` 的细线，关闭「保留细线」后也会尝试转换这些尺寸。网页只使用页面上的设置，批量处理和自定义项目规则请使用下方工具。
 
-**v3.3.0** 支持[忽略规则](#忽略规则)、[去除小数尾零和严格百分比](#小数与百分比)、[文件监听](#文件监听)。沿用原有配置时，精度、百分比换算和单次转换的写入方式保持不变。
+**v4.0.0** 让命令行、Node.js、Vite、PostCSS 和 VS Code 共用一份[项目配置](#项目配置)。开启[混合单位](#混合单位)后，同一段 CSS 的宽度、高度、字号可分别转为 `vw`、`vh`、`rem`。用[自定义规则](#自定义规则)还能为某个组件单独设置根字号或保留原值。
 
 ## 快速开始
 
@@ -15,7 +15,7 @@
 在项目中安装 [npm 包 `px-to-units`](https://www.npmjs.com/package/px-to-units) 并查看命令行帮助。
 
 ```sh
-npm install -D px-to-units
+npm install -D px-to-units@4
 npx px-to-units --help
 npx px-to-units node_modules/px-to-units/example.css --width 375 --diff
 ```
@@ -26,6 +26,7 @@ npx px-to-units node_modules/px-to-units/example.css --width 375 --diff
 
 ```sh
 npm ci
+node bin/cli.js example.css --mixed --width 375 --height 812 --trim-zeros --diff
 node bin/cli.js example.css --width 1920 --diff
 node bin/cli.js example.css --width 1920
 ```
@@ -38,6 +39,103 @@ node bin/cli.js example.css --width 1920
 npm install -D --install-links ../px-to-units
 ```
 
+## 项目配置
+
+在项目根目录初始化配置。先用 `--diff` 预览，再指定输出目录写入。
+
+```sh
+npx px-to-units init
+npx px-to-units ./src --diff
+npx px-to-units ./src -o ./dist
+```
+
+`init` 新建 `px-to-units.config.json`，默认按 375 × 812 设计稿开启混合预设，保留最多四位小数。初始 `rules` 为空，把 `mixed` 改成 `false` 即可切回单一单位。已有同名文件会受到保护。
+
+若配置旁能找到 `node_modules/px-to-units/schema.json`，模板会自动加入 `$schema`，支持编辑器补全。也可用 `init -c mobile.json` 创建另一份配置，再用 `-c mobile.json` 选用它。
+
+例如将精度改为两位，忽略第三方样式和压缩文件。
+
+```json
+{
+  "width": 375,
+  "height": 812,
+  "base": 16,
+  "precision": 2,
+  "trimZeros": true,
+  "mixed": true,
+  "exclude": ["src/vendor/**", "**/*.min.css"]
+}
+```
+
+只读取 JSON，不执行项目脚本。配置格式错误、未知字段或无效规则会给出带路径的错误。自动查找时只使用最近的一份 `px-to-units.config.json`。
+
+| 入口 | 开始向上查找的位置 |
+| --- | --- |
+| 命令行、文件与目录 API | 输入文件所在目录或输入目录本身。批量任务对整批文件使用同一份配置 |
+| `convert`、`preview` | 当前工作目录 |
+| PostCSS | 输入文件 `from` 所在目录，未提供文件时用当前工作目录 |
+| Vite | Vite 的 `root` |
+| VS Code 0.3.0 | 本地文件所在目录，最多查到所属工作区文件夹 |
+
+- 全局选项按显式参数、项目配置、工具默认值的顺序取值。同名数组和 `rules` 整体替换。命中某条规则后，该规则可以单独指定单位和换算参数。
+- 命令行用 `--config <路径>` 指定文件，或用 `--no-config` 跳过配置。Node.js、PostCSS 和 Vite 接受 `config: 'mobile.json'` 或 `config: false`。显式相对路径以当前工作目录为基准，Vite 以 `root` 为基准。
+- 配置中的 `exclude` 相对于配置文件所在目录。批量转换跳过匹配路径，单文件命令命中排除时会提示并停止。命令行 `--exclude` 可替换项目的排除列表，此时相对于输入目录。
+
+### 混合单位
+
+可以直接运行 `npx px-to-units card.css --mixed --width 375 --height 812 -p 2 --trim-zeros --diff`。使用上面的 JSON 时，只需 `npx px-to-units card.css --diff`。
+
+```css
+/* 输入 */
+.card { width: 75px; height: 150px; font-size: 16px; border: 2px solid; box-shadow: 0 4px 12px #0001; }
+
+/* 输出 */
+.card { width: 20vw; height: 18.47vh; font-size: 1rem; border: 2px solid; box-shadow: 0 4px 12px #0001; }
+```
+
+| `mixed: true` 时的属性 | 处理方式 |
+| --- | --- |
+| `width`、`min-width`、`max-width`、`left`、`right`、`margin*`、`padding*` | 按设计稿宽度转 `vw` |
+| `height`、`min-height`、`max-height`、`top`、`bottom` | 按设计稿高度转 `vh` |
+| `font-size` | 按根字号转 `rem` |
+| `border*`（含圆角）、`box-shadow`、`text-shadow` | 保留原值 |
+| 其他属性 | 使用全局 `unit`，默认 `vw` |
+
+预设按声明属性选择单位。例如 `padding: 8px 12px` 的两项都用 `vw`。如需临时让所有可转换的尺寸使用 `rem`，运行 `npx px-to-units card.css --no-mixed -u rem --diff`。这样会停用预设和自定义规则，仍遵守[忽略规则](#忽略规则)。
+
+### 自定义规则
+
+在配置里加入 `rules` 即可单独使用规则引擎。未开启 `mixed` 时，未命中规则的属性直接使用全局 `unit`。开启后，匹配顺序为自定义规则、混合预设、全局单位。忽略注释和属性、选择器筛选优先于换算规则。
+
+**按属性设置**。精确属性优先，其余含 `*` 的模式按书写顺序匹配。设为 `false` 会保留原值并停止匹配。
+
+```json
+{
+  "mixed": true,
+  "rules": {
+    "border*": false,
+    "border-radius": "rem",
+    "line-height": { "unit": "rem", "base": 20, "precision": 3 },
+    "gap": "vmin"
+  }
+}
+```
+
+**按组件设置**。需要区分选择器时，将 `rules` 换成有序数组。第一条匹配的规则生效，建议将例外写在前面。
+
+```json
+{
+  "mixed": true,
+  "rules": [
+    { "selector": ".logo", "property": "*", "unit": false },
+    { "selector": [".dialog", ".dialog-*"], "property": ["width", "height"], "unit": "rem" },
+    { "property": "width", "unit": "%", "percentBase": 375, "strictPercent": true }
+  ]
+}
+```
+
+`property` 必填，`selector` 可省略。两者都可写字符串或数组，`*` 匹配任意片段。匹配的是最近一层样式规则的选择器文本，分组中任意一项匹配就处理整条声明。规则可单独指定 `width`、`height`、`base`、`precision`、`trimZeros`、`keepSmall`、`minPx`、`maxPx`、`percentBase` 和 `strictPercent`。百分比与舍入仍遵守[转换保护](#转换保护)。
+
 ## VS Code 扩展
 
 在 CSS、SCSS、Less 或 HTML、Vue 的样式块中，悬停查看转换结果，选中样式或将光标放在尺寸上，按 `Ctrl+Alt+U`（macOS 用 `⌘+⌥+U`）即可转换。支持多光标、右键选择单位和命令面板整文档转换。默认保留细线，不自动保存。详见[扩展使用说明](https://github.com/liuguowei4/px-to-units/blob/main/vscode/README.md)。
@@ -47,6 +145,8 @@ npm install -D --install-links ../px-to-units
 ```sh
 code --install-extension liuguowei4.px-to-units-vscode
 ```
+
+从 0.3.0 起，悬停可查看实际单位、换算基准和命中的规则。手动设置的 `pxToUnits.*` 选项优先于项目同名全局值。用 `pxToUnits.useProjectConfig` 关闭自动读取，或用 `pxToUnits.mixed` 开启混合预设。「选择目标单位并转换…」只在本次操作停用预设和自定义规则。
 
 若已手动安装旧扩展 `liuguowei4.px-to-units`，请先将其卸载，避免命令冲突。已有的 `pxToUnits.*` 设置可继续使用。
 
@@ -61,7 +161,7 @@ npm test
 npm run typecheck
 npm --prefix vscode test
 npm run pack:vscode
-code --install-extension ./vscode/px-to-units-vscode-0.2.0.vsix
+code --install-extension ./vscode/px-to-units-vscode-0.3.0.vsix
 ```
 
 ## PostCSS 插件
@@ -69,7 +169,7 @@ code --install-extension ./vscode/px-to-units-vscode-0.2.0.vsix
 从 v3.2.0 起，使用 PostCSS 8 的项目可以直接加载 `px-to-units/postcss`。
 
 ```sh
-npm install -D postcss@8 px-to-units@^3.3.0
+npm install -D postcss@8 px-to-units@4
 ```
 
 在项目的 `postcss.config.cjs` 中加入插件。以下配置会将 `margin: 24px 1px` 转成 `margin: 1.50rem 1px`。
@@ -95,16 +195,16 @@ console.log(result.css) // .card { width: 20.00vw; }
 
 插件接受与 [Node.js API](#nodejs-api) 相同的换算选项。它在 `OnceExit` 阶段直接修改 PostCSS 已解析的声明，保留上游插件的改动和源映射。默认通过 `result.warnings()` 报告[转换保护](#转换保护)触发的位置。提供 `onWarning` 后，提示只发送给回调。
 
-同一份样式只需启用一个转换插件。如果需要按文件路径设置 `include` 或 `exclude`，可使用下方的 Vite 插件。
+同一份样式只需启用一个转换插件。已有项目配置时，调用 `pxToUnits()` 就能使用其中的混合规则和路径排除设置。需要单独设置 `include` 或正则筛选时，可使用下方的 Vite 插件。
 
 ## Vite 插件
 
 从 v3.0.0 起，`px-to-units/vite` 支持 Vite 7 和 8。使用命令行或 Node.js API 时无需安装 Vite。
 
-在 Vite 项目中安装或升级到 v3。
+在 Vite 项目中安装或升级到 v4。
 
 ```sh
-npm install -D px-to-units@3
+npm install -D px-to-units@4
 ```
 
 将 `pxToUnits()` 加入已有的 `vite.config.ts` 或 `vite.config.js`。
@@ -136,7 +236,7 @@ export default defineConfig({
 .card { width: 20.00vw; border: 1px solid; }
 ```
 
-只写 `pxToUnits()` 时，默认按 `1920px` 设计稿宽度转为 `vw`，保留四位小数。换算为 `rem` 可用 `pxToUnits({ unit: 'rem', base: 16 })`。
+只写 `pxToUnits()` 时，插件读取[项目配置](#项目配置)，开发服务器会监听配置变化。没有配置时按 `1920px` 设计稿宽度转为 `vw`，保留四位小数。独立换算为 `rem` 可用 `pxToUnits({ config: false, unit: 'rem', base: 16 })`。
 
 | 配置 | 默认值 | 作用 |
 | --- | --- | --- |
@@ -172,11 +272,14 @@ npx px-to-units ./src --unit rem --base 16 --precision 3 --output ./dist
 npx px-to-units style.css --unit rem --no-keep-small
 ```
 
-每次提供一个文件或目录，选择一种目标单位。路径相对于命令运行目录，含空格的路径请加引号。
+每次提供一个文件或目录。路径相对于命令运行目录，含空格的路径请加引号。下表列出没有项目配置时的默认值。
 
 | 参数 | 默认值 | 作用 |
 | --- | --- | --- |
-| `-u, --unit` | `vw` | 目标单位 |
+| `-c, --config` | 自动查找 | 指定 JSON 配置文件 |
+| `--no-config` | 关闭 | 忽略本次命令的项目配置 |
+| `--mixed` / `--no-mixed` | 关闭 | 开启混合预设，或停用预设和自定义规则 |
+| `-u, --unit` | `vw` | 默认目标单位，混合时用于未匹配的属性 |
 | `-w, --width` | `1920` | 设计稿宽度，单位为 px |
 | `--height` | `1080` | 设计稿高度，单位为 px |
 | `-b, --base` | `16` | 1rem 对应的根字号，单位为 px |
@@ -188,12 +291,12 @@ npx px-to-units style.css --unit rem --no-keep-small
 | `--diff` | 关闭 | 同时显示有变化的行，自动开启 `--dry-run` |
 | `--concurrency` | `4` | 目录读写的并发数，取 1 到 16 的整数 |
 | `--watch` | 关闭 | 首次转换后持续处理新增或修改的 CSS |
-| `--trim-zeros` | 关闭 | 按当前精度舍入后去掉小数末尾的零 |
+| `--trim-zeros` / `--no-trim-zeros` | 关闭 | 舍入后去掉或保留小数末尾的零 |
 | `--percent-base` | 与 `--width` 相同 | 单独指定百分比参考宽度，单位为 px |
-| `--strict-percent` | 关闭 | 换算百分比时保留参考尺寸不明确的值 |
+| `--strict-percent` / `--no-strict-percent` | 关闭 | 开启或关闭百分比严格模式 |
 | `--include-prop` / `--ignore-prop` | 无 | 只转换或排除匹配的属性，可重复 |
 | `--ignore-selector` | 无 | 忽略匹配的选择器所在的整条规则，可重复 |
-| `--no-custom-properties` | 关闭 | 跳过 CSS 自定义属性定义 |
+| `--custom-properties` / `--no-custom-properties` | 开启 | 转换或跳过 CSS 自定义属性定义 |
 | `--min-px` / `--max-px` | `0` / 无上限 | 仅转换绝对值在指定范围内的尺寸，包含边界 |
 | `--exclude` | 无 | 相对输入目录排除文件或子目录，支持 glob，可重复 |
 | `-h, --help` | | 查看帮助 |
@@ -219,6 +322,7 @@ npx px-to-units ./src -o ./dist -w 375 --exclude "vendor/**" --exclude "**/*.min
 ```
 
 - 首次扫描后，每 500 毫秒检查一次输入文件信息。仅重新读取新增或有变化的 CSS。可以从空目录开始，编辑器用新文件替换旧文件时也会重新转换。
+- 自动查找时，新增、修改或移除项目配置会触发重新转换。监听期间配置写错会提示错误并保留上次结果，修复后自动恢复。若单位变化导致默认输出路径改变，原文件仍保留。
 - 监听只更新**本次进程创建且仍保持原样**的文件。启动前已存在的输出、手工改过的结果和符号链接都会受到保护。重启监听时建议指定新输出目录。解决冲突后，再保存一次源文件即可重试。
 - 单个 CSS 解析失败时保留上次成功的输出，其他文件继续处理。删除源文件会保留已有输出。按 `Ctrl+C` 退出。不能与 `--dry-run` 或 `--diff` 共用。
 
@@ -226,6 +330,7 @@ npx px-to-units ./src -o ./dist -w 375 --exclude "vendor/**" --exclude "**/*.min
 
 - 单文件默认写到同目录的 `文件名.单位.css`。例如 `card.css` 转成 `card.rem.css`，百分比输出使用 `card.percent.css`。
 - 目录默认写到同级的 `目录名.单位`。例如 `src/ui/card.css` 在默认配置下生成 `src.vw/ui/card.css`。指定 `-o dist` 则生成 `dist/ui/card.css`。
+- 开启混合预设或设置了非空 `rules` 时，单文件默认生成 `card.mixed.css`，目录默认生成 `src.mixed/`。可用 `-o` 指定路径。
 - 递归查找 `.css` 文件，扩展名不区分大小写。跳过 `.git`、`node_modules`、遍历中遇到的符号链接和本次输出目录。只写转换后的 CSS，不复制图片或改写资源路径。
 - 单次批量转换会先检查同名冲突并解析所有输入，成功后才创建输出目录并写入。发现已有目标或 CSS 解析错误时，本批不会写入目标目录。如果写入过程中遇到磁盘空间不足等问题，已写入的文件会保留。
 - 单次目录转换分批读写，最多缓存 4 MiB 的已转换结果，超出预算的部分会暂存到系统临时目录，在任务完成或报错时清理。输入、正在处理的批次和 CSS 解析本身仍需内存。目录里有多个大文件时，可用 `--concurrency 1` 减少同时读取的数据量。
@@ -345,6 +450,18 @@ build().catch(console.error)
 
 `convert` 同步返回 CSS 字符串。`convertFile` 返回输出路径，`convertDirectory` 返回输出文件的绝对路径数组，两个文件方法均为异步函数。
 
+`loadConfig()` 可查看当前生效的配置文件绝对路径和文件中的选项。`cwd` 指定查找起点，`config` 指定相对于该起点的文件路径。未找到默认配置或传入 `config: false` 时返回 `undefined`。处理多段字符串时，也可以一次读取配置后复用。
+
+```js
+const { loadConfig, convert } = require('px-to-units')
+const project = loadConfig({ cwd: './src' })
+const options = { ...project?.options, config: false }
+const styles = ['a{width:75px}', 'b{font-size:16px}']
+const results = styles.map(css => convert(css, options))
+```
+
+只用代码中的选项时传入 `config: false`。要沿用项目的宽高等参数，同时强制单一单位，可传入 `{ mixed: false, rules: {}, unit: 'rem' }`。
+
 ### 在代码中预览
 
 使用 `preview` 查看每处改动和全部警告。`count` 只统计实际换算的尺寸，`changes` 中的行列号指向原文，从 1 开始。
@@ -364,9 +481,11 @@ for await (const file of previewFiles({ path: 'src', output: 'dist', unit: 'rem'
 
 `previewFiles` 接受单个文件或目录，逐个返回原文 `source`、转换结果 `css`、路径和统计信息。`exists` 表示检查时目标已经存在。与 `convertDirectory` 一样，可用 `concurrency` 控制目录读写并发数，默认值为 4。
 
+`preview` 命中规则的改动还会包含实际 `unit` 和匹配来源 `rule`。例如 `mixed:width` 表示内置宽度规则，`margin*` 表示属性映射，`rules[0]` 表示规则数组中的第一项。
+
 ### TypeScript 和转换提示
 
-包内提供 `Unit`、`ConvertOptions`、`FileOptions`、`DirectoryOptions` 和 `ConversionWarning` 类型。预览结果使用 `ConversionPreview`、`ConversionChange` 和 `FilePreview`。
+包内提供 `Unit`、`ConvertOptions`、`FileOptions`、`DirectoryOptions` 和 `ConversionWarning` 类型。项目配置和规则可用 `ProjectConfig`、`ConversionRules`、`ConversionRule` 和 `RuleAction`。预览结果使用 `ConversionPreview`、`ConversionChange` 和 `FilePreview`。
 
 所有 Node.js 方法均可通过 `onWarning` 逐个接收提示，省略回调时保持静默。行列号从 1 开始，文件转换时还提供 `file`。按设置跳过的细线和零值不会产生提示。
 
@@ -390,6 +509,7 @@ convert('.card { width: 75px; border: 2px solid; }', options)
 
 ## 升级与兼容
 
+- 从 v3.3 升级到 v4，未发现项目配置且未启用规则或混合预设时，仍使用原来的单单位转换与文件命名。v4 默认向上查找项目配置，共享父目录的项目可用 `--no-config` 或 `config: false` 明确隔离。启用规则后，原来依赖 `.vw.css` 等文件名的脚本可通过 `-o` 固定输出路径。
 - 从 v2 升级到 v3 时，原有 CLI 命令和 Node.js API 用法保持不变。使用 Vite 插件时请从 `px-to-units/vite` 导入。
 - 从旧包名 `replace-px` 或 `px-convert-vw` 迁移到 `px-to-units` 时，请将代码中的导入改为 `require('px-to-units')`。
 - 安装 `px-to-units` 后，原有脚本仍可使用命令行别名 `px-convert-vw`，源码仓库中仍可使用 `require('./')`。

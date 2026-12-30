@@ -1,4 +1,4 @@
-import { convert, convertFile, convertDirectory, preview, previewFiles } from 'px-to-units'
+import { convert, convertFile, convertDirectory, preview, previewFiles, loadConfig, type ConversionRule } from 'px-to-units'
 import type { ConversionChange, ConversionWarning, ConvertOptions, DirectoryOptions, FileOptions, FilePreview, Unit } from 'px-to-units'
 import postcss from 'postcss'
 import pxPostcss from 'px-to-units/postcss'
@@ -29,6 +29,13 @@ const dir: DirectoryOptions = { ...options, path: 'src', concurrency: 4, exclude
 const files: string[] = await convertDirectory(dir)
 const plugin: Plugin = pxToUnits({ ...options, include: 'src/**' })
 const change: ConversionChange = preview(css, options).changes[0]
+const rule: ConversionRule = { selector: ['.title', '.hero*'], property: 'font-size', unit: 'rem', base: 20 }
+const origin: string | undefined = change.rule
+const actual: Unit | undefined = change.unit
+const filename: string | undefined = loadConfig()?.filename
+pxPostcss({ mixed: true, rules: [rule, { property: ['border*', 'box-shadow'], unit: false }] })
+// @ts-expect-error 列表中的规则需要 property
+convert(css, { rules: [{ selector: '.title', unit: 'rem' }] })
 for await (const page of previewFiles(dir)) {
     const file: FilePreview = page
     const target: string = page.target

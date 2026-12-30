@@ -1,19 +1,21 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { readFileSync } = require('node:fs')
+const { readFileSync, writeFileSync, mkdtempSync, mkdirSync, rmSync } = require('node:fs')
+const { tmpdir } = require('node:os')
+const { basename, dirname, join, resolve } = require('node:path')
 const { createRequire } = require('node:module')
 const { runInNewContext } = require('node:vm')
 const { contributes } = require('../package.json')
 
 // 对话框只模拟用户选择。加载真实命令和默认设置，检查应用的编辑范围。
-function actions(showQuickPick, source = 'a{width:24px; margin:48px}', options = {}) {
+function actions(showQuickPick, source = 'a{width:24px; margin:48px}', options = {}, project = {}) {
     const settings = contributes.configuration.properties
     const commands = new Map()
     const edits = []
     const messages = []
     let hover
     const document = {
-        version: 1, languageId: 'css', getText: () => source, lineAt: () => ({ text: source }),
+        version: 1, languageId: 'css', uri: project.uri, getText: () => source, lineAt: () => ({ text: source }),
         positionAt: n => n, offsetAt: n => n
     }
     const editor = {
@@ -35,10 +37,16 @@ function actions(showQuickPick, source = 'a{width:24px; margin:48px}', options =
         Hover: class { constructor(text) { this.value = text.value } },
         commands: { registerCommand: (name, execute) => commands.set(name, execute) },
         languages: { registerHoverProvider(_, provider) { hover = provider.provideHover } },
-        workspace: { getConfiguration: () => ({ get: key => options[key] ?? settings['pxToUnits.' + key].default }) },
+        workspace: {
+            getWorkspaceFolder: () => project.folder,
+            getConfiguration: () => ({
+                get: key => options[key] ?? settings['pxToUnits.' + key].default,
+                inspect: key => ({ workspaceFolderValue: options[key], defaultValue: settings['pxToUnits.' + key].default })
+            })
+        },
         window: {
             activeTextEditor: editor, showQuickPick, setStatusBarMessage(message) { messages.push(message) },
-            showErrorMessage: message => assert.fail(message)
+            showErrorMessage: project.onError ?? (message => assert.fail(message))
         }
     }
     const path = require.resolve('../extension')
@@ -50,6 +58,26 @@ function actions(showQuickPick, source = 'a{width:24px; margin:48px}', options =
         editor, edits, messages, hover: offset => hover(document, offset, {})?.value,
         choose: commands.get('pxToUnits.convertAs'), convert: commands.get('pxToUnits.convert'),
         convertDocument: commands.get('pxToUnits.convertDocument')
+    }
+}
+
+function workspace(t) {
+    const parent = resolve(tmpdir())
+    const root = mkdtempSync(join(parent, 'px-editor-'))
+    t.after(() => {
+        assert.equal(dirname(root), parent)
+        assert.ok(basename(root).startsWith('px-editor-'))
+        rmSync(root, { recursive: true, force: true, maxRetries: 3 })
+    })
+    const folder = join(root, 'project')
+    const dir = join(folder, 'src')
+    mkdirSync(dir, { recursive: true })
+    return {
+        uri: { scheme: 'file', fsPath: join(dir, 'card.css') },
+        folder: { uri: { scheme: 'file', fsPath: folder } },
+        save(data, where = folder) {
+            writeFileSync(join(where, 'px-to-units.config.json'), JSON.stringify(data))
+        }
     }
 }
 
@@ -161,4 +189,100 @@ test('按属性筛选后临时选择 rem 可预览已选中的其他属性', asy
     commands.editor.selections = [{ start: 0, end: source.length }]
     await commands.choose()
     assert.deepEqual(commands.edits, [[10, 14, '1.5rem']])
+})
+
+test('项目规则与内置预设共享实际单位和基准，手动设置优先于项目，默认设置不覆盖项目', async t => {
+    const project = workspace(t)
+    project.save({
+        width: 375, height: 800, mixed: true, precision: 2, trimZeros: true,
+        rules: { 'font-size': { unit: 'rem', base: 20 }, 'border*': false }
+    })
+    const source = '.a{width:75px;height:80px;font-size:24px;border:8px solid}'
+    const commands = actions(undefined, source, { height: 400 }, project)
+    const preview = commands.hover(source.indexOf('24px'))
+    assert.match(preview, /24px → 1\.2rem/)
+    assert.match(preview, /根字号 20px.*font-size/)
+    assert.equal(commands.hover(source.indexOf('8px')), undefined)
+    await commands.convertDocument()
+    assert.deepEqual(commands.edits.map(edit => edit[2]), ['20vw', '20vh', '1.2rem'])
+    assert.match(commands.messages.at(-1), /vw、vh、rem/)
+})
+
+test('显式设为默认值可覆盖项目选项，关闭预设后仍应用自定义规则', async t => {
+    const project = workspace(t)
+    project.save({ mixed: true, width: 375, trimZeros: true, rules: { padding: 'rem' } })
+    const source = 'a{width:192px;height:96px;padding:24px}'
+    const commands = actions(undefined, source, { mixed: false, width: 1920 }, project)
+    await commands.convertDocument()
+    assert.deepEqual(commands.edits.map(edit => edit[2]), ['10vw', '5vw', '1.5rem'])
+})
+
+test('项目规则中的百分比警告及多光标覆盖使用正确的位置', async t => {
+    const project = workspace(t)
+    const source = '.a{height:80px;left:30px;font-size:16px}'
+    project.save({
+        trimZeros: true, percentBase: 300, strictPercent: true,
+        rules: [{ property: ['height', 'left'], selector: '.a', unit: '%' }, { property: '*', unit: 'rem' }]
+    })
+    const commands = actions(undefined, source, {}, project)
+    const rejected = commands.hover(source.indexOf('80px'))
+    assert.match(rejected, /严格模式/)
+    assert.match(rejected, /换算基准 300px/)
+    commands.editor.selections = ['80px', '30px', '16px'].map(raw => ({ start: source.indexOf(raw), end: source.indexOf(raw) }))
+    await commands.convert()
+    assert.deepEqual(commands.edits.map(edit => edit[2]), ['10%', '1rem'])
+    assert.match(commands.messages.at(-1), /%、rem.*保留 1 处/)
+})
+
+test('临时选择单单位时跳过预设与规则表，随后恢复项目转换', async t => {
+    const project = workspace(t)
+    project.save({ width: 400, height: 800, mixed: true, trimZeros: true, rules: { height: 'rem' } })
+    const source = 'a{height:32px;font-size:16px}'
+    const commands = actions(items => {
+        const vw = items.find(item => item.label === 'vw')
+        assert.equal(vw.description, '32px → 8vw')
+        return vw
+    }, source, {}, project)
+    commands.editor.selections = [{ start: 0, end: source.length }]
+    await commands.choose()
+    await commands.convert()
+    assert.deepEqual(commands.edits.map(edit => edit[2]), ['8vw', '4vw', '2rem', '1rem'])
+})
+
+test('就近读取配置并限制到当前工作区，变更配置能刷新悬停和拦截过期操作', async t => {
+    const project = workspace(t)
+    project.save({ unit: 'rem' }, dirname(project.folder.uri.fsPath))
+    const commands = actions(items => {
+        project.save({ exclude: ['**/card.css'] })
+        return items[0]
+    }, 'a{width:24px}', {}, project)
+    assert.match(commands.hover(8), /1\.2500vw/)
+    project.save({ unit: 'rem' })
+    assert.match(commands.hover(8), /1\.5000rem/)
+    await commands.choose()
+    assert.deepEqual(commands.edits, [])
+    assert.match(commands.messages.at(-1), /配置已改变/)
+    assert.equal(commands.hover(8), undefined)
+    await commands.convertDocument()
+    assert.deepEqual(commands.edits, [])
+    assert.match(commands.messages.at(-1), /已排除/)
+    project.save({ width: 240 }, dirname(project.uri.fsPath))
+    assert.match(commands.hover(8), /10\.0000vw/)
+})
+
+test('无效项目配置不产生编辑，未加入工作区、远程文档和显式关闭项目读取时不访问本地配置', async t => {
+    const project = workspace(t)
+    project.save({ unit: 'invalid' })
+    const errors = []
+    const source = 'a{width:24px}'
+    const commands = actions(undefined, source, {}, { ...project, onError: message => errors.push(message) })
+    assert.equal(commands.hover(8), undefined)
+    await commands.convert()
+    assert.match(errors[0], /px-to-units\.config\.json/)
+    assert.deepEqual(commands.edits, [])
+    for (const editor of [
+        actions(undefined, source, { useProjectConfig: false }, project),
+        actions(undefined, source, {}, { uri: project.uri }),
+        actions(undefined, source, {}, { ...project, uri: { ...project.uri, scheme: 'vscode-remote' } })
+    ]) assert.match(editor.hover(8), /1\.2500vw/)
 })

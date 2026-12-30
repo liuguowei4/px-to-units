@@ -42,9 +42,57 @@ test('CLI 直接显示版本和帮助，无需输入文件', async t => {
     assert.match(help.stdout, /--dry-run/)
     assert.match(help.stdout, /--diff/)
     assert.match(help.stdout, /--concurrency/)
-    for (const flag of ['--watch', '--trim-zeros', '--strict-percent', '--percent-base', '--ignore-prop', '--exclude']) {
+    for (const flag of ['--watch', '--trim-zeros', '--strict-percent', '--percent-base', '--ignore-prop', '--exclude',
+        'init', '--config', '--no-config', '--mixed', '--no-mixed']) {
         assert.ok(help.stdout.includes(flag))
     }
+})
+
+test('init 创建可直接使用的项目配置，不覆盖现有文件，也不接受转换参数', async t => {
+    const cwd = await workspace(t)
+    const filename = path.join(cwd, 'px-to-units.config.json')
+    const first = run(cwd, 'init')
+    assert.equal(first.status, 0, first.stderr)
+    const config = JSON.parse(await fs.readFile(filename, 'utf8'))
+    assert.equal(config.mixed, true)
+    await fs.writeFile(path.join(cwd, 'a.css'), '.card{width:75px;height:406px;font-size:16px;border:2px solid}')
+    const preview = run(cwd, 'a.css', '--diff')
+    assert.equal(preview.status, 0, preview.stderr)
+    assert.match(preview.stdout, /a\.mixed\.css/)
+    assert.match(preview.stdout, /\+\.card\{width:20vw;height:50vh;font-size:1rem;border:2px solid\}/)
+    await fs.writeFile(filename, JSON.stringify({ ...config, mixed: false }))
+    const single = run(cwd, 'a.css', '--diff')
+    assert.equal(single.status, 0, single.stderr)
+    assert.match(single.stdout, /a\.vw\.css/)
+    assert.match(single.stdout, /font-size:4\.2667vw;border:0\.5333vw solid/)
+    await fs.writeFile(filename, '{"width":600}')
+    assert.notEqual(run(cwd, 'init').status, 0)
+    assert.equal(await fs.readFile(filename, 'utf8'), '{"width":600}')
+    assert.notEqual(run(cwd, 'init', '--config', 'a.css').status, 0)
+    assert.notEqual(run(cwd, 'init', '--config', 'extra.json', '--dry-run').status, 0)
+    assert.equal(run(cwd, 'init', '--config', 'extra.json').status, 0)
+})
+
+test('混合预设可以直接使用，显式配置从命令工作目录解析，CLI 未指定的开关保持项目设置', async t => {
+    const cwd = await workspace(t)
+    await fs.mkdir(path.join(cwd, 'src'))
+    await fs.writeFile(path.join(cwd, 'src', 'a.css'), 'a{width:75px;font-size:16px;left:1px;--size:32px}')
+    await fs.writeFile(path.join(cwd, 'src', 'px-to-units.config.json'), '{"unit":"rem","trimZeros":true}')
+    await fs.writeFile(path.join(cwd, 'other.json'), JSON.stringify({
+        width: 320, keepSmall: false, trimZeros: true, convertCustomProperties: false,
+        rules: { 'font-size': 'rem' }
+    }))
+    const preview = (...args) => {
+        const result = run(cwd, 'src/a.css', '--diff', ...args)
+        assert.equal(result.status, 0, result.stderr)
+        return result.stdout.split(/\r?\n/).find(line => line.startsWith('+a{'))
+    }
+    assert.equal(preview(), '+a{width:4.6875rem;font-size:1rem;left:1px;--size:2rem}')
+    assert.equal(preview('--no-config', '--mixed', '-w', '375', '--trim-zeros'),
+        '+a{width:20vw;font-size:1rem;left:1px;--size:8.5333vw}')
+    assert.equal(preview('-c', 'other.json', '-w', '100'), '+a{width:75vw;font-size:1rem;left:1vw;--size:32px}')
+    assert.equal(preview('-c', 'other.json', '--no-mixed', '--keep-small', '--no-trim-zeros', '--custom-properties'),
+        '+a{width:23.4375vw;font-size:5.0000vw;left:1px;--size:10.0000vw}')
 })
 
 test('CLI 拒绝缺少输入路径、无效单位、无效数值和未知选项', async t => {
@@ -56,6 +104,9 @@ test('CLI 拒绝缺少输入路径、无效单位、无效数值和未知选项'
         ['a.css', '--width', '0'],
         ['a.css', '--precision', 'abc'],
         ['a.css', '--keep-small', '--no-keep-small'],
+        ['a.css', '--mixed', '--no-mixed'],
+        ['a.css', '--config', 'custom.json', '--no-config'],
+        ['a.css', '--config', 'missing.json'],
         ['a.css', '--concurrency', '0'],
         ['a.css', '--concurrency', '17', '--dry-run'],
         ['a.css', '--concurrency', '2.5', '--diff'],

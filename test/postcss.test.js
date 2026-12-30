@@ -6,6 +6,16 @@ const postcss = require('postcss')
 const pxToUnits = require('px-to-units/postcss')
 const { convert } = require('px-to-units')
 
+async function project(t) {
+    const root = await fs.mkdtemp(path.join(__dirname, '.px-postcss-'))
+    t.after(async () => {
+        assert.equal(path.dirname(root), __dirname)
+        assert.ok(path.basename(root).startsWith('.px-postcss-'))
+        await fs.rm(root, { recursive: true, force: true, maxRetries: 3 })
+    })
+    return root
+}
+
 test('PostCSS 入口支持 CommonJS、ESM 和直接使用插件工厂', async () => {
     const { default: plugin } = await import('px-to-units/postcss')
     assert.equal(plugin, pxToUnits)
@@ -19,8 +29,7 @@ test('PostCSS 入口支持 CommonJS、ESM 和直接使用插件工厂', async ()
 
 test('标准 postcss.config.cjs 可以用包子路径加载插件和传入选项', async t => {
     const { createServer } = await import('vite')
-    const root = await fs.mkdtemp(path.join(__dirname, '.px-postcss-'))
-    t.after(() => fs.rm(root, { recursive: true, force: true }))
+    const root = await project(t)
     await fs.writeFile(path.join(root, 'postcss.config.cjs'),
         "module.exports = { plugins: { 'px-to-units/postcss': { unit: 'rem', base: 20, precision: 2 } } }")
     await fs.writeFile(path.join(root, 'style.css'), 'a{margin:30px 1px}')
@@ -35,6 +44,49 @@ test('标准 postcss.config.cjs 可以用包子路径加载插件和传入选项
     } finally {
         await server.close()
     }
+})
+
+test('PostCSS 根据 from 就近读取配置，同一实例隔离不同目录并声明配置依赖', async t => {
+    const root = await project(t)
+    const nested = path.join(root, 'nested')
+    const config = path.join(root, 'px-to-units.config.json')
+    await fs.mkdir(nested)
+    await fs.writeFile(config, JSON.stringify({
+        width: 320, height: 600, trimZeros: true, exclude: ['vendor'],
+        rules: { width: 'vw', height: 'vh', 'font-size': 'rem', 'border*': false }
+    }))
+    const other = path.join(nested, 'px-to-units.config.json')
+    await fs.writeFile(other, JSON.stringify({ unit: 'rem', precision: 1 }))
+    const processor = postcss([pxToUnits({ width: 375 })])
+    const css = '.a{width:75px;height:60px;font-size:24px;border:2px solid}'
+    const run = file => processor.process(css, { from: path.join(root, file) })
+    const [first, second, excluded] = await Promise.all([run('src/a.css'), run('nested/b.css'), run('vendor/c.css')])
+    assert.equal(first.css, '.a{width:20vw;height:10vh;font-size:1.5rem;border:2px solid}')
+    assert.equal(second.css, '.a{width:4.7rem;height:3.8rem;font-size:1.5rem;border:0.1rem solid}')
+    assert.equal(excluded.css, css)
+    assert.deepEqual([first, second, excluded].map(result => result.messages.map(m => [m.type, m.plugin, m.file])), [
+        [['dependency', 'px-to-units', config]], [['dependency', 'px-to-units', other]], [['dependency', 'px-to-units', config]]
+    ])
+    await fs.writeFile(other, JSON.stringify({ rules: [{ property: 'font-size', selector: '.a', unit: 'rem' }] }))
+    assert.match((await run('nested/b.css')).css, /font-size:1\.5000rem/)
+})
+
+test('PostCSS 支持 cwd 相对配置路径、禁用配置和规则级百分比保护', async t => {
+    const root = await project(t)
+    const file = path.join(root, 'custom.json')
+    const from = path.join(root, 'src', 'test.css')
+    await fs.writeFile(file, JSON.stringify({ rules: { height: { unit: '%', strictPercent: true } } }))
+    await fs.writeFile(path.join(root, 'px-to-units.config.json'), '{')
+    const css = 'a{height:48px}'
+    const custom = pxToUnits({ config: path.relative(process.cwd(), file) })
+    const result = await postcss([custom]).process(css, { from })
+    assert.equal(result.css, css)
+    assert.equal(result.warnings().length, 1)
+    assert.match(result.warnings()[0].text, /百分比/)
+    const disabled = await postcss([pxToUnits({ config: false })]).process(css, { from })
+    assert.equal(disabled.css, 'a{height:2.5000vw}')
+    assert.deepEqual(disabled.messages, [])
+    assert.throws(() => postcss([pxToUnits()]).process(css, { from }).css, /px-to-units\.config\.json/)
 })
 
 test('PostCSS 与转换核心生成一致的 CSS，保留源映射、注释和转义尺寸', async () => {

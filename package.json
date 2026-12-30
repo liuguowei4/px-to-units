@@ -1,7 +1,7 @@
 {
   "name": "px-to-units",
-  "version": "3.3.0",
-  "description": "将 CSS 中的 px 转为 vw、vh、rem 等单位，支持忽略规则、转换预览、批量转换、文件监听及 PostCSS 和 Vite 插件",
+  "version": "4.0.0",
+  "description": "按 CSS 属性和选择器将 px 混合转成 vw、vh、rem 等单位。CLI、Node.js、PostCSS 和 Vite 共用项目配置",
   "main": "index.js",
   "types": "./index.d.ts",
   "exports": {
@@ -18,6 +18,7 @@
       "default": "./postcss.js"
     },
     "./package.json": "./package.json",
+    "./schema.json": "./schema.json",
     "./example.css": "./example.css",
     "./*.js": "./*.js",
     "./*": "./*.js"
@@ -31,6 +32,7 @@
     "src/",
     "index.js",
     "index.d.ts",
+    "schema.json",
     "postcss.js",
     "postcss.d.ts",
     "vite.js",

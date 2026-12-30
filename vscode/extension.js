@@ -1,4 +1,6 @@
 const vscode = require('vscode')
+const { dirname } = require('node:path')
+const { resolveProject } = require('../src/config')
 const { resolveOptions } = require('../src/converter')
 const { analyzeDocument } = require('./document')
 const { analyze, selectEdits } = require('./core')
@@ -9,11 +11,26 @@ const cache = new WeakMap()
 function getOptions(document) {
     const config = vscode.workspace.getConfiguration('pxToUnits', document.uri)
     const keys = [
-        'unit', 'width', 'height', 'base', 'precision', 'keepSmall', 'hover', 'trimZeros',
+        'unit', 'mixed', 'width', 'height', 'base', 'precision', 'keepSmall', 'trimZeros',
         'strictPercent', 'percentBase', 'minPx', 'maxPx', 'includeProperties',
         'ignoreProperties', 'ignoreSelectors', 'convertCustomProperties'
     ]
-    return Object.fromEntries(keys.map(key => [key, config.get(key) ?? undefined]))
+    const options = Object.fromEntries(keys.map(key => [key, config.get(key) ?? undefined]))
+    options.hover = config.get('hover')
+    if (document.uri?.scheme !== 'file' || !config.get('useProjectConfig')) return options
+    const folder = vscode.workspace.getWorkspaceFolder(document.uri)?.uri
+    if (folder?.scheme !== 'file') return options
+
+    const file = document.uri.fsPath
+    const project = resolveProject({}, dirname(file), folder.fsPath)
+    if (project.excluded(file)) return null
+    // 只检查项目中也有的选项，避免将清单的默认值误当作用户对项目的覆盖。
+    for (const [key, value] of Object.entries(project.options)) {
+        const info = Object.hasOwn(options, key) ? config.inspect(key) : undefined
+        if (info && [info.globalValue, info.workspaceValue, info.workspaceFolderValue].some(item => item !== undefined)) continue
+        options[key] = value
+    }
+    return options
 }
 
 function inspect(document, options) {
@@ -50,17 +67,19 @@ function unitChoice(document, first, options, unit) {
 }
 
 function provideHover(document, position, token) {
-    const options = getOptions(document)
-    if (!options.hover || token.isCancellationRequested || !/px|\\/i.test(document.lineAt(position).text)) return
+    if (token.isCancellationRequested || !/px|\\/i.test(document.lineAt(position).text)) return
     try {
+        const options = getOptions(document)
+        if (!options?.hover) return
         const offset = document.offsetAt(position)
         const item = inspect(document, options).find(it => it.start <= offset && offset < it.end)
         if (!item) return
-        const { unit, reference } = resolveOptions(options)
+        const { unit, reference } = item.unit ? item : resolveOptions(options)
         const text = new vscode.MarkdownString('**PX to Units**\n\n')
         text.appendText(item.warning ? item.warning.message : item.raw + ' → ' + item.value)
         text.appendMarkdown('\n\n')
         text.appendText((unit === 'rem' ? '根字号 ' : '换算基准 ') + reference + 'px')
+        if (item.rule) text.appendText(' · 命中规则 ' + item.rule)
         return new vscode.Hover(text, rangeFor(document, item))
     } catch {
         // 编辑中的样式可能暂时不完整，只有用户主动转换时才提示错误。
@@ -80,8 +99,14 @@ async function convertEditor(mode) {
     const { document } = editor
     const version = document.version
     const ranges = selectionOffsets(editor)
-    const options = getOptions(document)
     try {
+        const settings = getOptions(document)
+        if (!settings) {
+            vscode.window.setStatusBarMessage('PX to Units · 项目配置已排除当前文件。', 4000)
+            return
+        }
+        // 手动选单位只影响本次操作，预览与应用均使用相同的单单位配置。
+        const options = mode === 'choose' ? { ...settings, mixed: false, rules: undefined } : settings
         const all = inspect(document, options)
         let candidates = mode === 'document' ? all : selectEdits(all, ranges)
         if (!candidates.length) {
@@ -98,8 +123,9 @@ async function convertEditor(mode) {
             })
             if (!choice) return
             if (editor !== vscode.window.activeTextEditor || document.version !== version ||
-                JSON.stringify(selectionOffsets(editor)) !== JSON.stringify(ranges)) {
-                vscode.window.setStatusBarMessage('PX to Units · 文档或选区已改变，请重新转换。', 4000)
+                JSON.stringify(selectionOffsets(editor)) !== JSON.stringify(ranges) ||
+                JSON.stringify(getOptions(document)) !== JSON.stringify(settings)) {
+                vscode.window.setStatusBarMessage('PX to Units · 文档、选区或配置已改变，请重新转换。', 4000)
                 return
             }
             if (choice.label !== options.unit) {
@@ -119,7 +145,8 @@ async function convertEditor(mode) {
             for (const item of edits) builder.replace(rangeFor(document, item), item.value)
         }, { undoStopBefore: true, undoStopAfter: true })
         if (!ok) throw new Error('编辑器未应用更改，请检查文档是否只读或已发生变化。')
-        const summary = 'PX to Units · 已将 ' + edits.length + ' 处尺寸转换为 ' + options.unit
+        const units = [...new Set(edits.map(item => item.unit ?? options.unit))]
+        const summary = 'PX to Units · 已将 ' + edits.length + ' 处尺寸转换为 ' + units.join('、')
         vscode.window.setStatusBarMessage(skipped ? summary + ' · ' + notice : summary, skipped ? 5000 : 3000)
     } catch (error) {
         const location = error.line ? '第 ' + error.line + ' 行 · ' : ''

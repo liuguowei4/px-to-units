@@ -7,7 +7,11 @@ const pxToUnits = require('px-to-units/vite')
 async function project(t, files) {
     // Windows 沙箱的临时目录可能带有 #，Vite 会把后半段当作 URL 片段。
     const root = await fs.mkdtemp(path.join(__dirname, '.px-vite-'))
-    t.after(() => fs.rm(root, { recursive: true, force: true }))
+    t.after(async () => {
+        assert.equal(path.dirname(root), __dirname)
+        assert.ok(path.basename(root).startsWith('.px-vite-'))
+        await fs.rm(root, { recursive: true, force: true, maxRetries: 3 })
+    })
     for (const [name, contents] of Object.entries(files)) {
         const file = path.join(root, name)
         await fs.mkdir(path.dirname(file), { recursive: true })
@@ -15,6 +19,78 @@ async function project(t, files) {
     }
     return { root, configFile: false, logLevel: 'silent' }
 }
+
+test('Vite 在 root 查找项目配置，合并显式选项并按配置目录排除样式', async t => {
+    const { createServer } = await import('vite')
+    const source = '.card{width:75px;height:60px;font-size:24px;padding:12px;border:2px solid}'
+    const config = await project(t, {
+        'px-to-units.config.json': JSON.stringify({
+            mixed: true, width: 300, height: 600, trimZeros: true,
+            rules: { padding: false }, exclude: ['app/vendor/**']
+        }),
+        'app/src/card.css': source,
+        'app/vendor/card.css': source
+    })
+    const server = await createServer({
+        ...config, root: path.join(config.root, 'app'), plugins: [pxToUnits({ width: 375 })],
+        server: { middlewareMode: true, watch: null, hmr: false },
+        optimizeDeps: { noDiscovery: true }
+    })
+    try {
+        const css = await server.transformRequest('/src/card.css?direct')
+        assert.match(css.code, /width:\s*20vw/)
+        assert.match(css.code, /height:\s*10vh/)
+        assert.match(css.code, /font-size:\s*1\.5rem/)
+        assert.match(css.code, /padding:\s*12px/)
+        assert.match(css.code, /border:\s*2px solid/)
+        const vendor = await server.transformRequest('/vendor/card.css?direct')
+        assert.match(vendor.code, /width:\s*75px/)
+    } finally {
+        await server.close()
+    }
+})
+
+test('Vite 跟踪项目配置的创建、修改和删除，更新后重新判断排除规则', async t => {
+    const { root } = await project(t, {})
+    const filename = path.join(root, 'px-to-units.config.json')
+    const file = path.join(root, 'card.css')
+    const plugin = pxToUnits()
+    const watch = new Set()
+    const transform = () => plugin.transform.call({
+        addWatchFile: id => watch.add(path.resolve(id))
+    }, '.card{width:75px}', file + '?direct')
+    plugin.configResolved({ root, command: 'serve' })
+    assert.equal(transform().code, '.card{width:3.9063vw}')
+    assert.ok(watch.has(filename))
+    await fs.writeFile(filename, JSON.stringify({ exclude: ['card.css'] }))
+    plugin.watchChange(filename)
+    watch.clear()
+    assert.equal(transform(), null)
+    assert.ok(watch.has(filename))
+    await fs.writeFile(filename, JSON.stringify({ width: 375, trimZeros: true }))
+    plugin.watchChange(filename.replaceAll('\\', '/'))
+    assert.equal(transform().code, '.card{width:20vw}')
+    await fs.unlink(filename)
+    plugin.watchChange(filename)
+    assert.equal(transform().code, '.card{width:3.9063vw}')
+})
+
+test('Vite 的 config 相对 root 解析，显式排除覆盖项目排除，关闭配置可绕过无效文件', async t => {
+    const { root } = await project(t, {
+        'px-to-units.config.json': '{',
+        'custom.json': JSON.stringify({ width: 375, trimZeros: true, exclude: ['**/*.css'] })
+    })
+    const css = 'a{width:75px}'
+    const file = path.join(root, 'a.css')
+    const custom = pxToUnits({ config: 'custom.json', exclude: /old\.css$/ })
+    custom.configResolved({ root })
+    assert.equal(custom.transform(css, file).code, 'a{width:20vw}')
+    assert.equal(custom.transform(css, path.join(root, 'old.css')), null)
+    const disabled = pxToUnits({ config: false, unit: 'rem', precision: 1 })
+    disabled.configResolved({ root })
+    assert.equal(disabled.transform(css, file).code, 'a{width:4.7rem}')
+    assert.throws(() => pxToUnits().configResolved({ root }), /px-to-units\.config\.json/)
+})
 
 test('Vite 开发模式保留 PostCSS 配置，转换 @import 和 ?inline，跳过 ?raw', async t => {
     const { createServer } = await import('vite')

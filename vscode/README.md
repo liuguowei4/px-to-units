@@ -22,6 +22,37 @@
 
 支持多光标和多选区。有非空选区时，只改完整选中的尺寸。无选区时，光标可以放在尺寸内或紧跟 `px`。转换不会扩展到未选中的整行。
 
+## 与项目共享配置
+
+从 0.3.0 起，扩展可以和 px-to-units 4.x 的命令行、Vite、PostCSS 共用 `px-to-units.config.json`。在本地工作区打开样式文件时，扩展会从文件所在目录向上查找到当前工作区文件夹，读取最近的一份配置。保存配置后，下一次悬停或转换就会使用新规则。扩展只读取 JSON，不执行项目脚本。
+
+```json
+{
+    "width": 375,
+    "height": 812,
+    "mixed": true,
+    "precision": 2,
+    "trimZeros": true,
+    "exclude": ["vendor/**"],
+    "rules": {
+        "font-size": { "unit": "rem", "base": 16 },
+        "border*": false
+    }
+}
+```
+
+使用上面的配置，选中整条规则并快捷转换即可得到以下结果。
+
+```diff
+-.card { width: 75px; height: 150px; font-size: 24px; border: 2px solid; }
++.card { width: 20vw; height: 18.47vh; font-size: 1.5rem; border: 2px solid; }
+```
+
+- 开启 `mixed` 后，宽度、左右定位和内外边距转成 `vw`，高度和上下定位转成 `vh`，字号转成 `rem`，边框和阴影保留原值。未命中的属性沿用 `unit`。也可以直接在 VS Code 设置中开启 `pxToUnits.mixed`。
+- `rules` 优先于内置预设，关闭预设后仍然生效。按属性名映射时，精确属性优先于通配模式，`false` 表示保留。还可以使用有序数组，例如 `"rules": [{ "selector": ".card", "property": "width", "unit": "rem" }]`，按第一条命中规则处理。悬停时可以查看实际换算基准和命中的规则。
+- 「选择目标单位并转换…」临时停用 `mixed` 和整份 `rules`，包括设为 `false` 的规则。文件排除、忽略注释和属性筛选仍然生效。下次快捷转换继续按项目配置处理。
+- 手动设置的 VS Code 选项优先于项目中的同名全局值，未手动设置的项沿用项目配置。设置 `pxToUnits.useProjectConfig` 为 `false` 可关闭项目配置读取。未加入工作区的文件、未保存的新文档和非本地文档只使用 VS Code 设置。
+
 ## 哪些尺寸会保留
 
 目标单位为 `%` 时，扩展只换算宽高、间距、定位等可识别的布局尺寸。例如，`width: 192px` 在默认设计稿宽度下会变为 `width: 10.0000%`。边框线宽、阴影、字号、行高和自定义属性等保留原值。百分比按设计稿宽度换算，实际显示效果取决于属性和容器。
@@ -65,6 +96,8 @@
 ```json
 {
     "pxToUnits.unit": "vw",
+    "pxToUnits.useProjectConfig": true,
+    "pxToUnits.mixed": false,
     "pxToUnits.width": 1920,
     "pxToUnits.height": 1080,
     "pxToUnits.base": 16,

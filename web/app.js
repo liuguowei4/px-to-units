@@ -2,6 +2,7 @@ import { editor, replaceText, connectScrolling } from './editor.js'
 
 const sample = `.card {
   width: 360px;
+  height: 216px;
   padding: 24px 32px;
   border: 1px solid #e2e8f0;
   border-radius: 16px;
@@ -49,19 +50,24 @@ function schedule(delay = 0) {
     clearTimeout(timer)
     const id = ++request
     const unit = fields.unit.value
-    const dual = unit === 'vmin' || unit === 'vmax'
+    const mixed = unit === 'mixed'
+    const dual = mixed || unit === 'vmin' || unit === 'vmax'
     const percent = unit === '%'
     const options = {
-        unit,
+        unit: mixed ? 'vw' : unit,
+        mixed,
         keepSmall: fields.keepSmall.checked,
         trimZeros: fields.trimZeros.checked,
         strictPercent: percent && fields.strictPercent.checked
     }
-    const active = { width: dual || unit === 'vw' || percent, height: dual || unit === 'vh', base: unit === 'rem' }
+    const active = { width: dual || unit === 'vw' || percent, height: dual || unit === 'vh', base: mixed || unit === 'rem' }
     const widthLabel = percent ? '参考容器宽度' : '设计稿宽度'
     fields.strictPercent.parentElement.hidden = !percent
+    form.classList.toggle('mixed', mixed)
+    byId('mixed-note').hidden = !mixed
     fields.width.setAttribute('aria-label', widthLabel)
-    byId('dimension').textContent = dual ? '设计稿宽 × 高' : active.base ? '根字号' : active.height ? '设计稿高度' : widthLabel
+    byId('dimension').textContent = mixed ? '宽度 · 高度 · 根字号 (px)'
+        : dual ? '设计稿宽 × 高' : active.base ? '根字号' : active.height ? '设计稿高度' : widthLabel
     for (const [name, visible] of Object.entries(active)) fields[name].parentElement.hidden = !visible
     byId('less').disabled = Number(fields.precision.value) <= 0
     byId('more').disabled = Number(fields.precision.value) >= 10

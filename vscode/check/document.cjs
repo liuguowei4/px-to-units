@@ -50,3 +50,15 @@ test('可同时定位 Vue 中保留的百分比边框和实际转换的宽度', 
     assert.equal(width.warning, undefined)
     assert.equal(source.slice(width.start, width.end), '48px')
 })
+
+test('Vue 多个样式块保留各自的规则、换算基准和原文位置', () => {
+    const source = '📐<style lang="scss">.a{width:48px}</style>\r\n<style>.b{width:48px;height:80px}</style>'
+    const items = analyzeDocument(source, 'vue', {
+        mixed: true, trimZeros: true, width: 400, height: 800,
+        rules: [{ property: 'width', selector: '.a', unit: 'rem', base: 24 }]
+    })
+    assert.deepEqual(items.map(i => [source.slice(i.start, i.end), i.value, i.unit, i.reference]), [
+        ['48px', '2rem', 'rem', 24], ['48px', '12vw', 'vw', 400], ['80px', '10vh', 'vh', 800]
+    ])
+    assert.ok(items.every(item => item.rule))
+})

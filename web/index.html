@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="在线将 CSS 中的 px 转换为 vw、vh、rem、vmin、vmax 或百分比。支持自定义设计稿尺寸和小数精度，本地实时转换。">
+  <meta name="description" content="在线将 CSS 中的 px 转换为 vw、vh、rem、vmin、vmax 或百分比。可按属性混合换算，支持自定义设计稿尺寸和小数精度，本地实时转换。">
   <title>CSS 单位转换器 · px-to-units</title>
   <link rel="icon" type="image/svg+xml" href="./logo.svg">
   <link rel="stylesheet" href="./style.css">
@@ -63,6 +63,7 @@
           <label><input type="radio" name="unit" value="vmin"><span>vmin</span></label>
           <label><input type="radio" name="unit" value="vmax"><span>vmax</span></label>
           <label><input type="radio" name="unit" value="%"><span>%</span></label>
+          <label><input type="radio" name="unit" value="mixed" aria-describedby="mixed-note"><span>混合</span></label>
         </div>
       </div>
       <div class="reference">
@@ -88,6 +89,7 @@
       </div>
       <button type="reset" class="reset" title="重置转换设置"><svg class="icon i-reset" aria-hidden="true"><use href="#ic-reset"/></svg>重置</button>
     </form>
+    <p id="mixed-note" hidden>宽度、左右定位和内外边距用 <code>vw</code>，高度和上下定位用 <code>vh</code>，字号用 <code>rem</code>。边框和阴影保留原值，其他尺寸及单值按 <code>vw</code> 换算。</p>
     <section class="workspace panel" aria-label="代码转换">
       <section class="pane source">
         <div class="bar">
@@ -138,7 +140,9 @@
         <dt>vh</dt><dd>像素值 ÷ 设计稿高度 × 100</dd>
         <dt>rem</dt><dd>像素值 ÷ 根字号</dd>
         <dt>vmin / vmax</dt><dd>像素值 ÷ 设计稿短边或长边 × 100</dd>
+        <dt>混合</dt><dd>按 CSS 属性自动选择 vw、vh 或 rem</dd>
       </dl>
+      <p>选择「混合」时，请同时填写设计稿宽度、高度和根字号。宽度及其上下限、左右定位、内外边距用 vw，高度及其上下限、上下定位用 vh，<code>font-size</code> 用 rem。<code>border*</code>、<code>box-shadow</code> 和 <code>text-shadow</code> 保留原值，其他属性和单个尺寸按宽度换算。</p>
       <p>换算百分比时，建议填入元素实际参考的容器宽度。高度、平移等属性的百分比可能取决于其他尺寸。开启「严格百分比」后，只换算宽度及其上下限、左右定位，以及 <code>margin</code>、<code>padding</code> 和它们的上下左右四边写法。</p>
       <p>开启「保留细线」会跳过绝对值不超过 1px 的尺寸，0px 始终保留。如果非零尺寸会舍入为零，工具会保留原值。开启「去掉小数尾零」可将 <code>1.5000rem</code> 简写为 <code>1.5rem</code>。</p>
       <h3>跳过部分样式</h3>

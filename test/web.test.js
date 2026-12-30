@@ -78,3 +78,22 @@ test('网页严格百分比按宽度试算，提示高度和平移，忽略注�
     assert.equal(result.warnings.UNSUPPORTED_PERCENTAGE, 2)
     assert.equal(result.formula, '100px ≈ 25%')
 })
+
+test('网页混合模式按属性采用宽度、高度和根字号，单值按宽度试算', () => {
+    const options = { mixed: true, unit: 'vw', width: 400, height: 800, base: 20, trimZeros: true }
+    const single = runWorker('80', options)
+    assert.equal(single.css, '20vw')
+    assert.equal(single.formula, '100px ≈ 25vw')
+    const result = runWorker('.a{width:80px;height:80px;font-size:30px;border:2px solid;box-shadow:0 8px 12px}', options)
+    assert.equal(result.css, '.a{width:20vw;height:10vh;font-size:1.5rem;border:2px solid;box-shadow:0 8px 12px}')
+    assert.equal(result.count, 3)
+    assert.equal(result.formula, '')
+})
+
+test('网页混合模式尊重忽略注释、细线和舍入保护', () => {
+    const source = 'a{/* px-to-units-ignore-next */width:192px;height:1px;top:2px;font-size:16px}'
+    const result = runWorker(source, { mixed: true, precision: 0 })
+    assert.equal(result.css, source.replace('16px', '1rem'))
+    assert.equal(result.count, 1)
+    assert.equal(result.warnings.ROUNDED_TO_ZERO, 1)
+})

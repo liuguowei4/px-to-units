@@ -12,6 +12,14 @@ const options: plugin.Options = { unit, include: ['src/**', /theme\.css$/], excl
 plugin(options)
 
 const preview: px.ConversionPreview = px.preview(css, { unit: 'rem' })
+const project: px.ProjectConfig | undefined = px.loadConfig({ cwd: 'src' })?.options
+const rules: px.ConversionRules = { 'margin*': 'vw', height: 'vh', 'border*': false, 'font-size': { unit: 'rem', base: 16 } }
+px.convert(css, { config: false, mixed: true, rules })
+plugin({ config: 'mobile.json', rules })
+// @ts-expect-error 不能把不支持的单位作为属性动作
+px.convert(css, { rules: { width: 'em' } })
+// @ts-expect-error 使用 false 禁用配置
+px.loadConfig({ config: true })
 const postcssOptions: pxPostcss.Options = {
     width: 375, strictPercent: true, percentBase: '320', trimZeros: true,
     ignoreSelectors: ['.legacy', '.logo*'], ignoreProperties: 'border*',

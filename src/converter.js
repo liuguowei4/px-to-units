@@ -2,6 +2,7 @@ const postcss = require('postcss')
 const { tokenizer, TokenType } = require('@csstools/css-tokenizer')
 const { percentageGuard } = require('./percentage')
 const { resolveIgnore, walkDeclarations } = require('./ignore')
+const { compileRules } = require('./rules')
 
 function parseNumber(value) {
     return typeof value === 'string' && value.trim() ? Number(value) : value
@@ -15,7 +16,9 @@ function positive(value, name) {
     return result
 }
 
-function resolveOptions(options) {
+function resolveConversion(options, overrides) {
+    const legacyUnit = options.unit === undefined && options.replace !== undefined
+    if (overrides) options = { ...options, ...overrides }
     const { replace = 'vw', unit = replace, divisor, precision: digits = 4, keepSmall = true } = options
     const { trimZeros = false, strictPercent = false } = options
     if (typeof unit !== 'string' || !/^(?:[sld]?v(?:w|h|i|b|min|max)|rem|%)$/i.test(unit)) {
@@ -33,14 +36,8 @@ function resolveOptions(options) {
     if (!Number.isFinite(minPx) || minPx < 0 || minPx > maxPx) {
         throw new RangeError('minPx 必须是非负有限数值，且不能大于 maxPx')
     }
-    const { onWarning } = options
-    if (onWarning !== undefined && typeof onWarning !== 'function') {
-        throw new TypeError('onWarning 必须是函数')
-    }
-
     // v1.1 中 divisor 是所有视口单位共用的设计尺寸。
     const legacy = divisor === undefined ? undefined : positive(divisor, 'divisor')
-    const legacyUnit = options.unit === undefined && options.replace !== undefined
     const { width = legacy ?? 1920, height = legacy ?? (legacyUnit ? 1920 : 1080), base = 16 } = options
     const w = positive(width, 'width')
     const h = positive(height, 'height')
@@ -49,7 +46,21 @@ function resolveOptions(options) {
     const target = unit.toLowerCase()
     const sizes = { vw: w, vi: w, vh: h, vb: h, vmin: Math.min(w, h), vmax: Math.max(w, h), '%': percent, rem: font }
     const reference = sizes[target.replace(/^[sld](?=v)/, '')]
-    return { unit: target, reference, precision, keepSmall, trimZeros, strictPercent, minPx, maxPx, ignore: resolveIgnore(options), onWarning }
+    return { unit: target, reference, precision, keepSmall, trimZeros, strictPercent, minPx, maxPx }
+}
+
+function resolveOptions(options) {
+    const defaults = resolveConversion(options)
+    const { onWarning } = options
+    if (onWarning !== undefined && typeof onWarning !== 'function') {
+        throw new TypeError('onWarning 必须是函数')
+    }
+    const matchRule = compileRules(options, overrides => resolveConversion(options, overrides))
+    return { ...defaults, mixed: !!matchRule, matchRule, ignore: resolveIgnore(options), onWarning }
+}
+
+function conversionInfo({ unit, reference, rule }) {
+    return rule ? { unit, reference, rule } : { unit, reference }
 }
 
 function valueIndex(decl, offset) {
@@ -69,13 +80,13 @@ function location(decl, index) {
 }
 
 function convertRoot(root, settings, onChange, onSkip) {
-    const { reference, unit, precision, keepSmall = true, trimZeros, strictPercent, minPx, maxPx, ignore, onWarning } = settings
-    const threshold = keepSmall ? 1 : 0
+    const { matchRule, ignore, onWarning } = settings
     let count = 0
 
-    function preserve(decl, token, code) {
+    function preserve(decl, token, code, target) {
         const [, value, offset] = token
         if (!onWarning && !onSkip) return value
+        const { unit, strictPercent, reference } = target
         const property = decl.prop
         const index = valueIndex(decl, offset)
         const message = code === 'ROUNDED_TO_ZERO'
@@ -87,23 +98,24 @@ function convertRoot(root, settings, onChange, onSkip) {
         const file = decl.source?.input?.file
         if (file) warning.file = file
         onWarning?.(warning)
-        onSkip?.(decl, token, warning, index)
+        onSkip?.(decl, token, warning, index, conversionInfo(target))
         return value
     }
 
-    function convertToken(token, decl, allowed) {
+    function convertToken(token, decl, allowed, target) {
         const [type, raw, , , data] = token
         if (type !== TokenType.Dimension || data.unit.toLowerCase() !== 'px') return raw
+        const { reference, unit, precision, keepSmall = true, trimZeros, minPx, maxPx } = target
         const size = Math.abs(data.value)
-        if (size <= threshold || size < minPx || size > maxPx) return raw
-        if (allowed === false) return preserve(decl, token, 'UNSUPPORTED_PERCENTAGE')
+        if (size <= (keepSmall ? 1 : 0) || size < minPx || size > maxPx) return raw
+        if (allowed === false) return preserve(decl, token, 'UNSUPPORTED_PERCENTAGE', target)
 
         const result = data.value / reference * (unit === 'rem' ? 1 : 100)
         if (!Number.isFinite(result)) {
             throw new RangeError(`转换结果超出数值范围：${raw}`)
         }
         let rounded = result.toFixed(precision)
-        if (Number(rounded) === 0) return preserve(decl, token, 'ROUNDED_TO_ZERO')
+        if (Number(rounded) === 0) return preserve(decl, token, 'ROUNDED_TO_ZERO', target)
         // 只修剪小数部分。保留整数末尾的零和大数的指数。
         if (trimZeros && rounded.includes('.') && !rounded.includes('e')) {
             rounded = rounded.replace(/\.?0+$/, '')
@@ -112,7 +124,7 @@ function convertRoot(root, settings, onChange, onSkip) {
         const plus = data.signCharacter === '+' ? '+' : ''
         count++
         const value = `${plus}${rounded}${unit}`
-        onChange?.(decl, token, value)
+        onChange?.(decl, token, value, conversionInfo(target))
         return value
     }
 
@@ -122,13 +134,15 @@ function convertRoot(root, settings, onChange, onSkip) {
         const raw = original && original.value === decl.value ? original.raw : decl.value
         // 包含转义的尺寸也可能表示 px，不能直接跳过。
         if (!/px|\\/i.test(raw)) return
-        const allowed = unit === '%' ? percentageGuard(decl.prop, strictPercent) : undefined
+        const target = matchRule?.(decl) ?? settings
+        if (target === false) return
+        const allowed = target.unit === '%' ? percentageGuard(decl.prop, target.strictPercent) : undefined
         const tokens = tokenizer({ css: raw })
         let output = ''
         let start = 0
         while (!tokens.endOfFile()) {
             const token = tokens.nextToken()
-            const value = convertToken(token, decl, allowed?.(token))
+            const value = convertToken(token, decl, allowed?.(token), target)
             if (value === token[1]) continue
             output += raw.slice(start, token[2]) + value
             start = token[3] + 1
@@ -165,9 +179,11 @@ function preview(css, options = {}) {
         warnings.push(warning)
         settings.onWarning?.(warning)
     }
-    const result = convertResolved(css, { ...settings, onWarning }, undefined, (decl, token, after) => {
+    const result = convertResolved(css, { ...settings, onWarning }, undefined, (decl, token, after, { unit, rule }) => {
         const position = location(decl, valueIndex(decl, token[2]))
-        changes.push({ property: decl.prop, before: token[1], after, ...position })
+        const change = { property: decl.prop, before: token[1], after, ...position }
+        if (rule) Object.assign(change, { unit, rule })
+        changes.push(change)
     })
     return { ...result, changes, warnings }
 }

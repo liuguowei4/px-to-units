@@ -91,4 +91,4 @@ function walkDeclarations(root, { property, selector } = {}, visit) {
     }
 }
 
-module.exports = { resolveIgnore, walkDeclarations }
+module.exports = { matcher, resolveIgnore, walkDeclarations }

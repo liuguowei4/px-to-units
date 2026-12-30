@@ -1,26 +1,12 @@
 const fs = require('node:fs/promises')
 const os = require('node:os')
 const path = require('node:path')
-const picomatch = require('picomatch')
+const { resolveProject, directoryFilter } = require('./config')
 const { convertResolved, resolveOptions } = require('./converter')
 
 const outputCacheLimit = 4 * 1024 * 1024
 
-function directoryFilter(exclude) {
-    if (exclude === undefined) return
-    const patterns = Array.isArray(exclude) ? exclude : [exclude]
-    if (patterns.some(pattern => typeof pattern !== 'string' || !pattern.trim())) {
-        throw new TypeError('exclude 必须是非空的路径匹配模式或模式数组')
-    }
-    if (patterns.length) {
-        return picomatch(patterns.map(pattern => pattern.replaceAll('\\', '/')), {
-            dot: true, nonegate: true, windows: false
-        })
-    }
-}
-
-function fileOptions(options) {
-    const { path: input, output, concurrency = 4 } = options
+function validateInput({ path: input, output, concurrency = 4 }) {
     if (typeof input !== 'string' || !input.trim()) {
         throw new TypeError('path 必须是有效的输入路径')
     }
@@ -30,19 +16,32 @@ function fileOptions(options) {
     if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 16) {
         throw new RangeError('concurrency 必须是 1 到 16 之间的整数')
     }
-    const settings = resolveOptions(options)
-    const suffix = settings.unit === '%' ? 'percent' : settings.unit
-    return { input, output, settings, suffix, concurrency, exclude: directoryFilter(options.exclude) }
 }
 
-function singleJob({ input, output, suffix, exclude }) {
+function fileOptions(options, directory) {
+    validateInput(options)
+    const { path: input, output } = options
+    const start = directory ? path.resolve(input) : path.dirname(path.resolve(input))
+    const config = typeof options.config === 'string' && options.config.trim()
+        ? path.resolve(options.config) : options.config
+    const project = resolveProject({ ...options, config }, start)
+    const { concurrency = 4 } = project.options
+    const settings = resolveOptions(project.options)
+    const suffix = settings.mixed ? 'mixed' : settings.unit === '%' ? 'percent' : settings.unit
+    const exclude = directoryFilter(options.exclude)
+    const excluded = options.exclude === undefined && project.options.exclude ? project.excluded : undefined
+    return { input, output, settings, suffix, concurrency, exclude, excluded, project }
+}
+
+function singleJob({ input, output, suffix, exclude, excluded }) {
     if (exclude) throw new Error('exclude 只适用于目录输入')
+    if (excluded?.(input)) throw new Error(`项目配置已排除该文件：${input}`)
     const { dir, name } = path.parse(input)
     return { input, target: output ?? path.join(dir, `${name}.${suffix}.css`) }
 }
 
 async function convertFile(options) {
-    const config = fileOptions(options)
+    const config = fileOptions(options, false)
     const { input, target } = singleJob(config)
     const source = await fs.readFile(input, 'utf8')
     const { css } = convertResolved(source, config.settings, input)
@@ -63,7 +62,7 @@ function* batches(jobs, concurrency) {
     for (let i = 0; i < jobs.length; i += concurrency) yield jobs.slice(i, i + concurrency)
 }
 
-async function directoryJobs({ input, output, suffix, concurrency, exclude }, mode) {
+async function directoryJobs({ input, output, suffix, concurrency, exclude, excluded: projectExcluded }, mode) {
     const source = await fs.realpath(input)
     if (!output && source === path.parse(source).root) {
         throw new Error('转换根目录时请指定 output')
@@ -83,6 +82,7 @@ async function directoryJobs({ input, output, suffix, concurrency, exclude }, mo
         entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
         for (const entry of entries) {
             const input = path.join(dir, entry.name)
+            if (projectExcluded?.(input)) continue
             if (exclude && exclude(path.relative(source, input).split(path.sep).join('/'))) continue
             const target = path.join(out, entry.name)
             if (entry.isDirectory()) {
@@ -130,9 +130,10 @@ async function* readSources(jobs, concurrency) {
 }
 
 async function* previewFiles(options) {
-    const config = fileOptions(options)
+    validateInput(options)
+    const stat = await fs.stat(options.path)
+    const config = fileOptions(options, stat.isDirectory())
     const { settings, concurrency } = config
-    const stat = await fs.stat(config.input)
     let jobs
     if (stat.isDirectory()) {
         jobs = await directoryJobs(config, 'preview')
@@ -162,7 +163,7 @@ async function writeBatch(batch, write) {
 }
 
 async function convertDirectory(options) {
-    const config = fileOptions(options)
+    const config = fileOptions(options, true)
     const { settings, concurrency } = config
     const jobs = await directoryJobs(config, 'convert')
     const tempParent = path.resolve(os.tmpdir())

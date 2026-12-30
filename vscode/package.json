@@ -1,8 +1,8 @@
 {
   "name": "px-to-units-vscode",
   "displayName": "PX to Units",
-  "description": "在样式中预览和转换 px 尺寸，支持多选区、多光标、快捷键和自定义设计稿尺寸。",
-  "version": "0.2.0",
+  "description": "在样式中预览和转换 px 尺寸，支持项目配置、混合单位、属性与选择器规则、多选区和多光标。",
+  "version": "0.3.0",
   "publisher": "liuguowei4",
   "private": true,
   "license": "ISC",
@@ -102,6 +102,18 @@
     "configuration": {
       "title": "PX to Units",
       "properties": {
+        "pxToUnits.useProjectConfig": {
+          "type": "boolean",
+          "default": true,
+          "description": "在本地工作区内从当前文件所在目录向上查找最近的 px-to-units.config.json，显式设置的编辑器选项优先。",
+          "scope": "resource"
+        },
+        "pxToUnits.mixed": {
+          "type": "boolean",
+          "default": false,
+          "description": "启用内置混合单位预设，按属性分别换算宽度、高度和字号等。项目中的自定义 rules 优先。",
+          "scope": "resource"
+        },
         "pxToUnits.unit": {
           "type": "string",
           "enum": [
@@ -133,7 +145,7 @@
             "dvb"
           ],
           "default": "vw",
-          "description": "快捷转换和悬浮预览使用的默认单位。",
+          "description": "快捷转换和悬浮预览使用的默认单位。混合模式下用于未命中规则的属性。",
           "scope": "resource"
         },
         "pxToUnits.width": {

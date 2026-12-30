@@ -1,0 +1,166 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "px-to-units 项目配置",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string", "description": "用于编辑器补全与校验的 JSON Schema 路径。" },
+    "unit": {
+      "description": "未命中自定义规则或内置预设时使用的目标单位。",
+      "default": "vw",
+      "allOf": [{ "$ref": "#/definitions/unit" }]
+    },
+    "mixed": {
+      "type": "boolean",
+      "default": false,
+      "description": "启用混合预设。宽度和内外边距用 vw，高度用 vh，字号用 rem，边框和阴影保留原值。"
+    },
+    "rules": {
+      "description": "自定义规则优先于混合预设。设为 false 的匹配项保留原值。",
+      "oneOf": [
+        {
+          "type": "object",
+          "description": "以属性名或含 * 的模式为键。精确匹配优先，通配模式按书写顺序匹配。",
+          "propertyNames": { "$ref": "#/definitions/text" },
+          "additionalProperties": {
+            "oneOf": [
+              { "$ref": "#/definitions/target" },
+              {
+                "allOf": [{ "$ref": "#/definitions/rule" }],
+                "properties": { "property": false, "selector": false }
+              }
+            ]
+          },
+          "examples": [{ "width": "vw", "height": "vh", "font-size": "rem", "border*": false }]
+        },
+        {
+          "type": "array",
+          "description": "依次匹配属性和可选的选择器，仅采用第一条命中的规则。",
+          "items": {
+            "allOf": [{ "$ref": "#/definitions/rule" }],
+            "required": ["property"]
+          },
+          "examples": [[{ "property": "padding*", "selector": ".card", "unit": "rem", "precision": 2 }]]
+        }
+      ]
+    },
+    "width": {
+      "description": "设计稿宽度，单位为 px。",
+      "default": 1920,
+      "allOf": [{ "$ref": "#/definitions/positive" }]
+    },
+    "height": {
+      "description": "设计稿高度，单位为 px。",
+      "default": 1080,
+      "allOf": [{ "$ref": "#/definitions/positive" }]
+    },
+    "base": {
+      "description": "1rem 对应的根字号，单位为 px。",
+      "default": 16,
+      "allOf": [{ "$ref": "#/definitions/positive" }]
+    },
+    "precision": {
+      "description": "保留 0 至 10 位小数。",
+      "default": 4,
+      "oneOf": [
+        { "type": "integer", "minimum": 0, "maximum": 10 },
+        { "type": "string", "pattern": "^\\s*\\+?0*(?:[0-9]|10)(?:\\.0+)?\\s*$" }
+      ]
+    },
+    "keepSmall": { "type": "boolean", "default": true, "description": "保留绝对值不超过 1px 的尺寸。" },
+    "trimZeros": { "type": "boolean", "default": false, "description": "舍入后去掉小数末尾多余的零。" },
+    "percentBase": {
+      "description": "百分比参考宽度，默认沿用 width。",
+      "allOf": [{ "$ref": "#/definitions/positive" }]
+    },
+    "strictPercent": {
+      "type": "boolean",
+      "default": false,
+      "description": "百分比仅转换宽度、左右定位和常用内外边距。"
+    },
+    "minPx": {
+      "description": "待转换尺寸绝对值的下限（含），仍遵循 keepSmall。",
+      "default": 0,
+      "allOf": [{ "$ref": "#/definitions/nonNegative" }]
+    },
+    "maxPx": {
+      "description": "待转换尺寸绝对值的上限（含），不能小于 minPx。",
+      "allOf": [{ "$ref": "#/definitions/positive" }]
+    },
+    "includeProperties": {
+      "description": "仅转换匹配的属性，支持 *。空数组表示不转换任何属性。",
+      "allOf": [{ "$ref": "#/definitions/patterns" }]
+    },
+    "ignoreProperties": {
+      "description": "忽略匹配的属性，支持 *。优先于 includeProperties 和转换规则。",
+      "allOf": [{ "$ref": "#/definitions/patterns" }]
+    },
+    "ignoreSelectors": {
+      "description": "选择器匹配时跳过整组样式及其子树，支持 *。",
+      "allOf": [{ "$ref": "#/definitions/patterns" }]
+    },
+    "convertCustomProperties": { "type": "boolean", "default": true, "description": "转换 CSS 自定义属性定义中的尺寸。" },
+    "exclude": {
+      "description": "相对配置文件所在目录排除输入路径，支持 glob。",
+      "allOf": [{ "$ref": "#/definitions/patterns" }]
+    },
+    "concurrency": { "type": "integer", "minimum": 1, "maximum": 16, "default": 4, "description": "目录转换的文件读写并发数。" }
+  },
+  "definitions": {
+    "unit": {
+      "type": "string",
+      "anyOf": [
+        {
+          "enum": [
+            "vw", "vh", "vi", "vb", "vmin", "vmax", "rem", "%",
+            "svw", "svh", "svi", "svb", "svmin", "svmax",
+            "lvw", "lvh", "lvi", "lvb", "lvmin", "lvmax",
+            "dvw", "dvh", "dvi", "dvb", "dvmin", "dvmax"
+          ]
+        },
+        { "pattern": "^(?:[sSlLdD]?[vV](?:[wWhHiIbB]|[mM](?:[iI][nN]|[aA][xX]))|[rR][eE][mM])$" }
+      ]
+    },
+    "target": { "oneOf": [{ "$ref": "#/definitions/unit" }, { "const": false }] },
+    "nonNegative": {
+      "oneOf": [
+        { "type": "number", "minimum": 0 },
+        { "type": "string", "pattern": "^\\s*\\+?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?\\s*$" }
+      ]
+    },
+    "positive": {
+      "allOf": [{ "$ref": "#/definitions/nonNegative" }],
+      "exclusiveMinimum": 0,
+      "pattern": "^[^eE]*[1-9]"
+    },
+    "text": { "type": "string", "pattern": "\\S" },
+    "patterns": {
+      "oneOf": [
+        { "$ref": "#/definitions/text" },
+        { "type": "array", "items": { "$ref": "#/definitions/text" } }
+      ]
+    },
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["unit"],
+      "properties": {
+        "property": { "description": "匹配一个或多个属性，支持 *。", "allOf": [{ "$ref": "#/definitions/patterns" }], "minItems": 1 },
+        "selector": { "description": "匹配最近一层样式规则的任一选择器，支持 *。", "allOf": [{ "$ref": "#/definitions/patterns" }], "minItems": 1 },
+        "unit": { "$ref": "#/definitions/target" },
+        "width": { "$ref": "#/properties/width" },
+        "height": { "$ref": "#/properties/height" },
+        "base": { "$ref": "#/properties/base" },
+        "precision": { "$ref": "#/properties/precision" },
+        "keepSmall": { "$ref": "#/properties/keepSmall" },
+        "trimZeros": { "$ref": "#/properties/trimZeros" },
+        "percentBase": { "$ref": "#/properties/percentBase" },
+        "strictPercent": { "$ref": "#/properties/strictPercent" },
+        "minPx": { "$ref": "#/properties/minPx" },
+        "maxPx": { "$ref": "#/properties/maxPx" }
+      },
+      "if": { "properties": { "unit": { "const": false } } },
+      "then": { "propertyNames": { "enum": ["unit", "property", "selector"] } }
+    }
+  }
+}
