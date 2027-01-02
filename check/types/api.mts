@@ -4,6 +4,18 @@ import postcss from 'postcss'
 import pxPostcss from 'px-to-units/postcss'
 import pxToUnits from 'px-to-units/vite'
 import type { Plugin } from 'vite'
+import { createConverter, explain, type ConversionDecision, type Converter, type DecisionReason } from 'px-to-units'
+
+const engine: Converter = createConverter({ mixed: 'enhanced', base: 20 })
+const reason: DecisionReason = engine.explain('a{line-height:24px}').decisions[0].reason
+const detail: ConversionDecision = explain('a{height:24px}', { mixed: 'enhanced' }).decisions[0]
+for await (const file of previewFiles({ path: 'src', explain: true })) {
+    file.decisions.map(item => item.reference)
+}
+// @ts-expect-error 拼错的预设
+createConverter({ mixed: 'mobile' })
+// @ts-expect-error 诊断开关只能是布尔值
+previewFiles({ path: 'src', explain: 'yes' })
 
 const warnings: ConversionWarning[] = []
 const unit: Unit = 'dvh'

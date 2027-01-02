@@ -48,10 +48,27 @@
 +.card { width: 20vw; height: 18.47vh; font-size: 1.5rem; border: 2px solid; }
 ```
 
-- 开启 `mixed` 后，宽度、左右定位和内外边距转成 `vw`，高度和上下定位转成 `vh`，字号转成 `rem`，边框和阴影保留原值。未命中的属性沿用 `unit`。也可以直接在 VS Code 设置中开启 `pxToUnits.mixed`。
+- 设为 `"mixed": true` 启用经典混合。宽度、左右定位和内外边距转成 `vw`，高度和上下定位转成 `vh`，字号转成 `rem`，边框和阴影保留原值。未命中的属性沿用 `unit`。设为 `false` 关闭预设。
 - `rules` 优先于内置预设，关闭预设后仍然生效。按属性名映射时，精确属性优先于通配模式，`false` 表示保留。还可以使用有序数组，例如 `"rules": [{ "selector": ".card", "property": "width", "unit": "rem" }]`，按第一条命中规则处理。悬停时可以查看实际换算基准和命中的规则。
 - 「选择目标单位并转换…」临时停用 `mixed` 和整份 `rules`，包括设为 `false` 的规则。文件排除、忽略注释和属性筛选仍然生效。下次快捷转换继续按项目配置处理。
 - 手动设置的 VS Code 选项优先于项目中的同名全局值，未手动设置的项沿用项目配置。设置 `pxToUnits.useProjectConfig` 为 `false` 可关闭项目配置读取。未加入工作区的文件、未保存的新文档和非本地文档只使用 VS Code 设置。
+
+## 增强混合
+
+从扩展 0.4.0 起，可以在项目配置中设置 `"mixed": "enhanced"`，与 px-to-units 4.1 及以上版本共用。也可以只在 VS Code 的 `settings.json` 中设置 `"pxToUnits.mixed": "enhanced"`。原有的 `true` 和 `false` 继续生效。
+
+增强混合保留经典规则，并额外处理以下尺寸。
+
+- `font`、`line-height`、`letter-spacing` 和 `word-spacing` 中的 px 转成 `rem`，无单位行高保持原样。
+- `inline-size` 及其上下限用 `vw`，`block-size` 及其上下限用 `vh`。
+- 平移的 X 分量按设计稿宽度换算，Y 分量按高度换算。Z 分量和 `drop-shadow()` 内的尺寸保留原值。
+
+例如，设计稿为 400 × 800，根字号为 20px，开启去尾零后，悬停在下面的 `16px` 上会看到 `2vh`、换算基准 `800px` 和规则 `enhanced:translateY`。
+
+```diff
+-.card { line-height: 30px; transform: translate3d(8px, 16px, 4px); }
++.card { line-height: 1.5rem; transform: translate3d(2vw, 2vh, 4px); }
+```
 
 ## 哪些尺寸会保留
 

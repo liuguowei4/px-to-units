@@ -11,9 +11,10 @@
       "allOf": [{ "$ref": "#/definitions/unit" }]
     },
     "mixed": {
-      "type": "boolean",
+      "type": ["boolean", "string"],
+      "enum": [false, true, "enhanced"],
       "default": false,
-      "description": "启用混合预设。宽度和内外边距用 vw，高度用 vh，字号用 rem，边框和阴影保留原值。"
+      "description": "false 关闭预设。true 启用经典混合，宽度和内外边距用 vw，高度用 vh，字号用 rem，边框和阴影保留原值。enhanced 还会按方向换算逻辑尺寸和平移，将行高和字距等转成 rem，保留 Z 轴平移和 drop-shadow()。自定义规则优先。"
     },
     "rules": {
       "description": "自定义规则优先于混合预设。设为 false 的匹配项保留原值。",

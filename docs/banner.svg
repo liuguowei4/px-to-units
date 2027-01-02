@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="260" viewBox="0 0 1200 260" role="img" aria-labelledby="title desc">
+  <title id="title">px-to-units</title>
+  <desc id="desc">Responsive CSS units. On a 375 by 800 design with a 16 pixel root font, 75px becomes 20vw, 120px becomes 15vh, and 24px becomes 1.5rem.</desc>
+  <defs>
+    <linearGradient id="base" x2="1" y2=".24">
+      <stop stop-color="#101a39"/>
+      <stop offset=".62" stop-color="#182759"/>
+      <stop offset="1" stop-color="#121d45"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#3d64ff" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#3153f5" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots" width="21" height="21" patternUnits="userSpaceOnUse">
+      <circle cx="1.5" cy="1.5" r="1.2" fill="#99baff" opacity=".24"/>
+    </pattern>
+    <pattern id="scale" width="52" height="16" patternUnits="userSpaceOnUse">
+      <path d="M1 0v15M14 0v6M27 0v6M40 0v6" fill="none" stroke="#acbeff" opacity=".35" stroke-width="2"/>
+    </pattern>
+    <path id="arrow" d="M0 0h68m-9-9 9 9-9 9" stroke="#839cde" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+    <path id="dimension" d="M-16-10v20M16-10v20M-16 0h32m-26-5-6 5 6 5M10-5l6 5-6 5" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <clipPath id="frame"><rect width="1200" height="260" rx="20"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1200" height="260" fill="url(#base)"/>
+    <ellipse cx="102" cy="158" rx="286" ry="253" fill="url(#glow)"/>
+    <path d="M0 0H214L56 260H0ZM670 0H1200V260H512Z" fill="url(#dots)"/>
+    <path d="M520 260 678 0M538 260 696 0" stroke="#91afff" stroke-opacity=".13"/>
+    <path d="M735 0h408v16H735Z" fill="url(#scale)"/>
+    <path d="M735 0h408v16H735Z" fill="url(#scale)" transform="translate(0 260) scale(1 -1)"/>
+    <g transform="translate(51 74) scale(2.8)">
+      <path fill="#6584ff" d="M20 1 37 10.5 20 20 3 10.5z"/>
+      <path fill="#3854fd" d="M3 13.8 18.4 22.5V39L3 30.2z"/>
+      <path fill="#8fafff" d="M21.6 22.5 37 13.8v16.4L21.6 39z"/>
+      <path fill="white" d="m20 6.7 6.9 3.8-6.9 3.9-6.9-3.9z"/>
+    </g>
+    <g font-family="Arial, Helvetica, sans-serif">
+      <text x="186" y="135" fill="#fff" font-weight="700" font-size="73" letter-spacing="-3">px-to-units</text>
+      <text x="190" y="179" fill="#c4d5ff" font-size="26" letter-spacing=".9">Responsive CSS units</text>
+    </g>
+    <g transform="translate(752 71)">
+      <use href="#dimension" stroke="#7ad6ff"/>
+      <use href="#dimension" stroke="#7debd0" transform="translate(0 59) rotate(90)"/>
+      <path d="M-13 111v-5h26v5M0 106v24m-6 0H6" fill="none" stroke="#ffcf85" stroke-width="3" stroke-linecap="round"/>
+      <use href="#arrow" x="149"/>
+      <use href="#arrow" x="149" y="59"/>
+      <use href="#arrow" x="149" y="118"/>
+      <g font-family="Consolas, 'Liberation Mono', monospace" font-size="31">
+        <g fill="#e2ebff" text-anchor="end">
+          <text x="127" y="10">75px</text>
+          <text x="127" y="69">120px</text>
+          <text x="127" y="128">24px</text>
+        </g>
+        <g font-weight="700">
+          <text x="244" y="10" fill="#7ad6ff">20vw</text>
+          <text x="244" y="69" fill="#7debd0">15vh</text>
+          <text x="244" y="128" fill="#ffcf85">1.5rem</text>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

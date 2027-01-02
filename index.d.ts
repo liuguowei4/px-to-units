@@ -47,8 +47,8 @@ export type ConversionRules = Readonly<Record<string, Unit | false | RuleAction>
 export interface ProjectConfig extends ConversionSettings {
     /** 未命中规则时使用的目标单位，默认 vw */
     unit?: Unit
-    /** 启用内置混合预设，默认 false */
-    mixed?: boolean
+    /** true 使用经典混合，'enhanced' 同时处理排版、逻辑宽高与横纵平移。默认 false */
+    mixed?: boolean | 'enhanced'
     /** 属性映射或有序规则，自定义规则优先于混合预设 */
     rules?: ConversionRules
     /** 相对于配置所在目录的排除模式 */
@@ -110,6 +110,27 @@ export interface ConversionPreview {
     warnings: ConversionWarning[]
 }
 
+export type DecisionReason = 'CONVERTED' | 'ZERO' | 'KEEP_SMALL' | 'BELOW_MIN' | 'ABOVE_MAX'
+    | 'RULE_DISABLED' | 'IGNORE_NEXT' | 'DISABLED' | 'IGNORED_SELECTOR' | 'IGNORED_PROPERTY'
+    | 'NOT_INCLUDED' | 'CUSTOM_PROPERTY' | ConversionWarning['code']
+
+/** 每个 px 在原文中的位置与处理原因，保留时 before 和 after 相同。 */
+export interface ConversionDecision extends ConversionChange {
+    reason: DecisionReason
+    /** 当前换算基准，单位为 px。忽略项和禁用规则无基准。 */
+    reference?: number
+}
+
+export interface ConversionExplanation extends ConversionPreview {
+    decisions: ConversionDecision[]
+}
+
+export interface Converter {
+    convert(css: string): string
+    preview(css: string): ConversionPreview
+    explain(css: string): ConversionExplanation
+}
+
 export interface FilePreview {
     input: string
     target: string
@@ -119,6 +140,8 @@ export interface FilePreview {
     css: string
     count: number
     warningCount: number
+    /** 仅在请求 explain 时返回 */
+    decisions?: ConversionDecision[]
 }
 
 /** 读取最近或显式指定的项目配置。自动查找未命中时返回 undefined。 */
@@ -133,8 +156,15 @@ export function convert(css: string, options?: ConvertOptions): string
 /** 预览 CSS 转换，返回结果、每个改动的位置和全部警告。 */
 export function preview(css: string, options?: ConvertOptions): ConversionPreview
 
+/** 解释每个 px 的换算或保留原因。 */
+export function explain(css: string, options?: ConvertOptions): ConversionExplanation
+
+/** 只在创建时读取项目配置和编译规则。配置更新后需要创建新实例。 */
+export function createConverter(options?: ConvertOptions): Converter
+
 /** 逐个预览单文件或目录中的 CSS，不写入文件。 */
-export function previewFiles(options: DirectoryOptions): AsyncGenerator<FilePreview, void, unknown>
+export function previewFiles(options: DirectoryOptions & { explain: true }): AsyncGenerator<FilePreview & { decisions: ConversionDecision[] }, void, unknown>
+export function previewFiles(options: DirectoryOptions & { explain?: boolean }): AsyncGenerator<FilePreview, void, unknown>
 
 /** 转换单个 CSS 文件，返回输出文件路径。 */
 export function convertFile(options: FileOptions): Promise<string>

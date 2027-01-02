@@ -217,6 +217,41 @@ test('显式设为默认值可覆盖项目选项，关闭预设后仍应用自�
     assert.deepEqual(commands.edits.map(edit => edit[2]), ['10vw', '5vw', '1.5rem'])
 })
 
+test('增强混合在同一条声明中分别预览并转换 X 和 Y，悬停显示实际基准与命中规则', async t => {
+    const project = workspace(t)
+    project.save({ mixed: 'enhanced', width: 400, height: 800, base: 20, trimZeros: true })
+    const source = 'a{transform:translate3d(8px,16px,4px);line-height:30px;filter:drop-shadow(0 6px 12px)}'
+    const commands = actions(choices => choices.find(item => item.label === 'rem'), source, {}, project)
+    const x = source.indexOf('8px')
+    const y = source.indexOf('16px')
+    assert.match(commands.hover(x), /8px → 2vw[\s\S]*换算基准 400px.*enhanced:translateX/)
+    assert.match(commands.hover(y), /16px → 2vh[\s\S]*换算基准 800px.*enhanced:translateY/)
+    assert.match(commands.hover(source.indexOf('30px')), /根字号 20px.*enhanced:line-height/)
+    assert.equal(commands.hover(source.indexOf('4px')), undefined)
+    assert.equal(commands.hover(source.indexOf('6px 12px')), undefined)
+    commands.editor.selections = [x, y].map(start => ({ start, end: start }))
+    await commands.convert()
+    assert.deepEqual(commands.edits, [[x, x + 3, '2vw'], [y, y + 4, '2vh']])
+    assert.match(commands.messages.at(-1), /vw、vh/)
+    await commands.choose()
+    assert.deepEqual(commands.edits.slice(2), [[x, x + 3, '0.4rem'], [y, y + 4, '0.8rem']])
+})
+
+test('编辑器可选择增强混合，旧布尔值仍然可以覆盖项目预设', async t => {
+    const project = workspace(t)
+    const source = 'a{height:80px;block-size:80px;line-height:40px}'
+    for (const [mixed, expected] of [
+        ['enhanced', ['10vh', '10vh', '2rem']],
+        [true, ['10vh', '20vw', '10vw']],
+        [false, ['20vw', '20vw', '10vw']]
+    ]) {
+        project.save({ mixed: mixed === 'enhanced' ? false : 'enhanced', width: 400, height: 800, base: 20, trimZeros: true })
+        const commands = actions(undefined, source, { mixed }, project)
+        await commands.convertDocument()
+        assert.deepEqual(commands.edits.map(edit => edit[2]), expected)
+    }
+})
+
 test('项目规则中的百分比警告及多光标覆盖使用正确的位置', async t => {
     const project = workspace(t)
     const source = '.a{height:80px;left:30px;font-size:16px}'

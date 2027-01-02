@@ -8,6 +8,13 @@ const preset = {
     'border*': false, 'box-shadow': false, 'text-shadow': false
 }
 
+const enhanced = {
+    ...preset,
+    font: 'rem', 'line-height': 'rem', 'letter-spacing': 'rem', 'word-spacing': 'rem',
+    'inline-size': 'vw', 'min-inline-size': 'vw', 'max-inline-size': 'vw',
+    'block-size': 'vh', 'min-block-size': 'vh', 'max-block-size': 'vh'
+}
+
 const ruleKeys = new Set([
     'unit', 'width', 'height', 'base', 'precision', 'keepSmall', 'trimZeros',
     'strictPercent', 'percentBase', 'minPx', 'maxPx'
@@ -19,7 +26,7 @@ function isRecord(value) {
     return proto === null || Object.getPrototypeOf(proto) === null
 }
 
-// 每条规则只在初始化时校验和计算一次。false 表示明确保留，undefined 才表示没有匹配。
+// 仅初始化时校验和计算。显式保留也要带上规则名，方便诊断。
 function action(value, rule, resolve) {
     const options = typeof value === 'string' || value === false ? { unit: value } : value
     if (!isRecord(options) || !Object.hasOwn(options, 'unit') || options.unit === undefined) {
@@ -30,7 +37,7 @@ function action(value, rule, resolve) {
     }
     if (options.unit === false) {
         if (Object.keys(options).length !== 1) throw new TypeError(`rules 中的 ${rule} 已禁用，不能同时指定换算参数`)
-        return false
+        return { unit: false, rule }
     }
     try {
         return { ...resolve(options), rule }
@@ -94,7 +101,7 @@ function compileList(list, resolve) {
 }
 
 function compileRules({ mixed = false, rules }, resolve) {
-    if (typeof mixed !== 'boolean') throw new TypeError('mixed 必须是布尔值')
+    if (typeof mixed !== 'boolean' && mixed !== 'enhanced') throw new TypeError('mixed 必须是布尔值或 "enhanced"')
     let custom
     if (rules !== undefined) {
         if (Array.isArray(rules)) custom = compileList(rules, resolve)
@@ -102,7 +109,9 @@ function compileRules({ mixed = false, rules }, resolve) {
         else throw new TypeError('rules 必须是属性映射或规则数组')
     }
     if (!mixed) return custom
-    const defaults = compileMap(preset, resolve, 'mixed:')
+    const defaults = mixed === 'enhanced'
+        ? compileMap(enhanced, resolve, 'enhanced:')
+        : compileMap(preset, resolve, 'mixed:')
     return custom ? decl => custom(decl) ?? defaults(decl) : defaults
 }
 

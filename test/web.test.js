@@ -97,3 +97,15 @@ test('网页混合模式尊重忽略注释、细线和舍入保护', () => {
     assert.equal(result.count, 1)
     assert.equal(result.warnings.ROUNDED_TO_ZERO, 1)
 })
+
+test('网页增强混合按三种基准换算，保留无单位行高、Z 轴平移和投影', () => {
+    const options = { mixed: 'enhanced', width: 400, height: 800, base: 20, trimZeros: true }
+    const source = '.a{inline-size:80px;block-size:80px;line-height:30px;transform:translate3d(8px,16px,4px);filter:drop-shadow(0 4px 8px)}.b{line-height:1.5}'
+    const result = runWorker(source, options)
+    assert.equal(result.css, '.a{inline-size:20vw;block-size:10vh;line-height:1.5rem;transform:translate3d(2vw,2vh,4px);filter:drop-shadow(0 4px 8px)}.b{line-height:1.5}')
+    assert.equal(result.count, 5)
+    assert.equal(result.formula, '')
+    assert.equal(runWorker('80px', options).formula, '100px ≈ 25vw')
+    const classic = runWorker('line-height:30px;transform:translate(8px,16px)', { ...options, mixed: true })
+    assert.equal(classic.css, 'line-height:7.5vw;transform:translate(2vw,4vw)')
+})

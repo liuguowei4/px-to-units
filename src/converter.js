@@ -3,6 +3,7 @@ const { tokenizer, TokenType } = require('@csstools/css-tokenizer')
 const { percentageGuard } = require('./percentage')
 const { resolveIgnore, walkDeclarations } = require('./ignore')
 const { compileRules } = require('./rules')
+const { compileAxes } = require('./axes')
 
 function parseNumber(value) {
     return typeof value === 'string' && value.trim() ? Number(value) : value
@@ -55,8 +56,10 @@ function resolveOptions(options) {
     if (onWarning !== undefined && typeof onWarning !== 'function') {
         throw new TypeError('onWarning 必须是函数')
     }
-    const matchRule = compileRules(options, overrides => resolveConversion(options, overrides))
-    return { ...defaults, mixed: !!matchRule, matchRule, ignore: resolveIgnore(options), onWarning }
+    const resolve = overrides => resolveConversion(options, overrides)
+    const matchRule = compileRules(options, resolve)
+    const axes = options.mixed === 'enhanced' ? compileAxes(resolve) : undefined
+    return { ...defaults, mixed: !!matchRule, matchRule, axes, ignore: resolveIgnore(options), onWarning }
 }
 
 function conversionInfo({ unit, reference, rule }) {
@@ -80,10 +83,24 @@ function location(decl, index) {
 }
 
 function convertRoot(root, settings, onChange, onSkip) {
-    const { matchRule, ignore, onWarning } = settings
+    const { matchRule, ignore, onWarning, decisions } = settings
     let count = 0
 
+    function record(decl, token, target, reason, after = token[1]) {
+        const item = {
+            property: decl.prop, before: token[1], after, reason,
+            ...location(decl, valueIndex(decl, token[2]))
+        }
+        if (target?.rule) item.rule = target.rule
+        if (target?.unit) {
+            item.unit = target.unit
+            item.reference = target.reference
+        }
+        decisions.push(item)
+    }
+
     function preserve(decl, token, code, target) {
+        if (decisions) record(decl, token, target, code)
         const [, value, offset] = token
         if (!onWarning && !onSkip) return value
         const { unit, strictPercent, reference } = target
@@ -102,12 +119,23 @@ function convertRoot(root, settings, onChange, onSkip) {
         return value
     }
 
-    function convertToken(token, decl, allowed, target) {
+    function convertToken(token, decl, allowed, target, ignored) {
         const [type, raw, , , data] = token
         if (type !== TokenType.Dimension || data.unit.toLowerCase() !== 'px') return raw
+        if (ignored || target.unit === false) {
+            if (decisions) record(decl, token, ignored ? undefined : target, ignored || 'RULE_DISABLED')
+            return raw
+        }
         const { reference, unit, precision, keepSmall = true, trimZeros, minPx, maxPx } = target
         const size = Math.abs(data.value)
-        if (size <= (keepSmall ? 1 : 0) || size < minPx || size > maxPx) return raw
+        if (size <= (keepSmall ? 1 : 0) || size < minPx || size > maxPx) {
+            if (decisions) {
+                const reason = size === 0 ? 'ZERO' : keepSmall && size <= 1 ? 'KEEP_SMALL'
+                    : size < minPx ? 'BELOW_MIN' : 'ABOVE_MAX'
+                record(decl, token, target, reason)
+            }
+            return raw
+        }
         if (allowed === false) return preserve(decl, token, 'UNSUPPORTED_PERCENTAGE', target)
 
         const result = data.value / reference * (unit === 'rem' ? 1 : 100)
@@ -124,31 +152,36 @@ function convertRoot(root, settings, onChange, onSkip) {
         const plus = data.signCharacter === '+' ? '+' : ''
         count++
         const value = `${plus}${rounded}${unit}`
+        if (decisions) record(decl, token, target, 'CONVERTED', value)
         onChange?.(decl, token, value, conversionInfo(target))
         return value
     }
 
-    walkDeclarations(root, ignore, decl => {
+    walkDeclarations(root, ignore, (decl, ignored) => {
         // 保留行内注释，但不能用旧原文覆盖上游插件已经修改的值。
         const original = decl.raws.value
         const raw = original && original.value === decl.value ? original.raw : decl.value
         // 包含转义的尺寸也可能表示 px，不能直接跳过。
         if (!/px|\\/i.test(raw)) return
-        const target = matchRule?.(decl) ?? settings
-        if (target === false) return
+        const rule = ignored ? undefined : matchRule?.(decl)
+        if (rule?.unit === false && !decisions) return
+        const target = rule ?? settings
+        const axis = !ignored && !rule ? settings.axes?.(decl.prop) : undefined
         const allowed = target.unit === '%' ? percentageGuard(decl.prop, target.strictPercent) : undefined
         const tokens = tokenizer({ css: raw })
         let output = ''
         let start = 0
         while (!tokens.endOfFile()) {
             const token = tokens.nextToken()
-            const value = convertToken(token, decl, allowed?.(token), target)
+            const active = axis?.(token) ?? target
+            const permitted = allowed?.(token)
+            const value = convertToken(token, decl, active.unit === '%' ? permitted : undefined, active, ignored)
             if (value === token[1]) continue
             output += raw.slice(start, token[2]) + value
             start = token[3] + 1
         }
         if (start) decl.value = output + raw.slice(start)
-    })
+    }, !!decisions)
     return { root, count }
 }
 
@@ -171,25 +204,31 @@ function convertWithStats(css, options = {}) {
     return convertResolved(css, resolveOptions(options))
 }
 
-function preview(css, options = {}) {
-    const settings = resolveOptions(options)
+function previewResolved(css, settings, explain = false) {
     const warnings = []
     const changes = []
+    const decisions = explain ? [] : undefined
     const onWarning = warning => {
         warnings.push(warning)
         settings.onWarning?.(warning)
     }
-    const result = convertResolved(css, { ...settings, onWarning }, undefined, (decl, token, after, { unit, rule }) => {
+    const result = convertResolved(css, { ...settings, onWarning, decisions }, undefined, (decl, token, after, { unit, rule }) => {
         const position = location(decl, valueIndex(decl, token[2]))
         const change = { property: decl.prop, before: token[1], after, ...position }
         if (rule) Object.assign(change, { unit, rule })
         changes.push(change)
     })
-    return { ...result, changes, warnings }
+    const report = { ...result, changes, warnings }
+    if (decisions) report.decisions = decisions
+    return report
+}
+
+function preview(css, options = {}) {
+    return previewResolved(css, resolveOptions(options))
 }
 
 function convert(css, options = {}) {
     return convertWithStats(css, options).css
 }
 
-module.exports = { convert, preview, convertWithStats, convertCss, convertResolved, resolveOptions, parseAndConvert, convertRoot }
+module.exports = { convert, preview, previewResolved, convertWithStats, convertCss, convertResolved, resolveOptions, parseAndConvert, convertRoot }

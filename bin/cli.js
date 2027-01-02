@@ -11,13 +11,14 @@ const warningLimit = 10
 const help = `${name} ${version}
 
 用法
-  ${name} init [--config <路径>]
+  ${name} init [--enhanced] [--config <路径>]
   ${name} <CSS 文件或目录> [选项]
 
 选项
   -c, --config <路径>     指定 JSON 配置，默认从输入位置向上查找 ${CONFIG_NAME}
       --no-config         跳过项目配置
       --mixed             开启混合预设，宽度用 vw、高度用 vh、字号用 rem
+      --enhanced          增强混合，文字排版使用 rem，平移按横纵轴分别换算
       --no-mixed          临时停用预设和自定义规则，仅使用目标单位
   -o, --output <路径>     输出文件或目录，默认在输入旁另存，已有文件不会覆盖
   -u, --unit <单位>       vw（默认）、vh、vmin、vmax、rem、% 等
@@ -43,12 +44,14 @@ const help = `${name} ${version}
       --watch             持续监听文件或目录，按 Ctrl+C 退出
       --dry-run           预览输出路径、转换数量和警告，不写入文件
       --diff              预览并按行显示转换前后的差异，自动开启 --dry-run
+      --explain           逐个说明尺寸的转换或保留原因，只预览，可与 --diff 组合
       --concurrency <数>  目录转换并发数，取 1 到 16 的整数，默认 4
   -h, --help              查看帮助
   -v, --version           查看版本
 
 示例
   ${name} init
+  ${name} style.css --enhanced --width 375 --height 812 --trim-zeros --explain
   ${name} style.css --mixed --width 375 --height 812 --trim-zeros --diff
   ${name} ./src -c mobile.json -o ./dist
   ${name} style.css --width 375
@@ -63,14 +66,14 @@ const help = `${name} ${version}
 目录会递归转换 .css 文件，保留子目录和文件名。
 遇到不支持百分比或会舍入为零的尺寸时，保留原值并向标准错误输出前 ${warningLimit} 条警告。`
 
-async function initProject(file = CONFIG_NAME) {
+async function initProject(file = CONFIG_NAME, enhanced = false) {
     if (!file.trim() || path.extname(file).toLowerCase() !== '.json') throw new Error('init 请指定 .json 文件')
     const schema = './node_modules/px-to-units/schema.json'
     const hasSchema = await fs.access(path.join(path.dirname(file), schema)).then(() => true, () => false)
     const template = {
         $schema: hasSchema ? schema : undefined,
         unit: 'vw', width: 375, height: 812, base: 16, precision: 4,
-        trimZeros: true, keepSmall: true, mixed: true,
+        trimZeros: true, keepSmall: true, mixed: enhanced ? 'enhanced' : true,
         rules: {},
         exclude: ['node_modules/**', 'dist/**', '**/*.min.css']
     }
@@ -86,6 +89,7 @@ function parseOptions(args) {
             config: { type: 'string', short: 'c' },
             'no-config': { type: 'boolean' },
             mixed: { type: 'boolean' },
+            enhanced: { type: 'boolean' },
             'no-mixed': { type: 'boolean' },
             output: { type: 'string', short: 'o' },
             unit: { type: 'string', short: 'u' },
@@ -111,6 +115,7 @@ function parseOptions(args) {
             watch: { type: 'boolean' },
             'dry-run': { type: 'boolean' },
             diff: { type: 'boolean' },
+            explain: { type: 'boolean' },
             concurrency: { type: 'string' },
             help: { type: 'boolean', short: 'h' },
             version: { type: 'boolean', short: 'v' }
@@ -124,10 +129,19 @@ function parseOptions(args) {
         throw new Error(`请指定一个 CSS 文件或目录。运行 ${name} --help 查看用法。`)
     }
     if (positionals[0] === 'init') {
-        if (Object.keys(values).some(key => key !== 'config')) throw new Error('init 只接受 --config 参数')
-        return { init: true, config: values.config }
+        if (Object.keys(values).some(key => !['config', 'enhanced'].includes(key))) {
+            throw new Error('init 只接受 --config 和 --enhanced 参数')
+        }
+        return { init: true, config: values.config, enhanced: values.enhanced }
     }
-    if (values.watch && (values['dry-run'] || values.diff)) throw new Error('--watch 不能和 --dry-run 或 --diff 同时使用')
+    if (values.watch && (values['dry-run'] || values.diff || values.explain)) {
+        throw new Error('--watch 不能和 --dry-run、--diff 或 --explain 同时使用')
+    }
+    if (values.enhanced) {
+        if (values.mixed || values['no-mixed']) throw new Error('--enhanced 不能和 --mixed 或 --no-mixed 同时使用')
+        values.mixed = 'enhanced'
+        delete values.enhanced
+    }
     const mapping = {
         'dry-run': 'dryRun', 'trim-zeros': 'trimZeros', 'strict-percent': 'strictPercent',
         'keep-small': 'keepSmall', 'percent-base': 'percentBase', 'custom-properties': 'convertCustomProperties',
@@ -163,7 +177,7 @@ async function run(defaultConfig) {
         const config = !args.length && defaultConfig ? defaultConfig : parseOptions(args)
         if (!config) return
         if (config.init) {
-            await initProject(config.config)
+            await initProject(config.config, config.enhanced)
             return
         }
         const { dryRun, diff, watch, ...settings } = config
@@ -173,7 +187,7 @@ async function run(defaultConfig) {
                 if (++warningCount <= warningLimit) console.error(`警告 ${file}:${line}:${column} ${message}`)
             }
         }
-        if (dryRun || diff) {
+        if (dryRun || diff || options.explain) {
             await preview(options, diff)
             return
         }

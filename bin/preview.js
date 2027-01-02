@@ -1,6 +1,22 @@
 const { once } = require('node:events')
 const { previewFiles } = require('../src/files')
 
+const reasons = {
+    ZERO: '零值', KEEP_SMALL: '细线保护', BELOW_MIN: '低于最小尺寸', ABOVE_MAX: '超过最大尺寸',
+    RULE_DISABLED: '规则指定保留', IGNORE_NEXT: '忽略下一项', DISABLED: '注释禁用范围',
+    IGNORED_SELECTOR: '选择器已排除', IGNORED_PROPERTY: '属性已排除', NOT_INCLUDED: '未匹配包含的属性',
+    CUSTOM_PROPERTY: '跳过自定义属性', UNSUPPORTED_PERCENTAGE: '百分比保护', ROUNDED_TO_ZERO: '舍入为零保护'
+}
+
+function decisionLine({ line, column, property, before, after, reason, rule, reference }) {
+    const converted = reason === 'CONVERTED'
+    const change = converted ? `${before} → ${after}` : `${before} 保留 · ${reasons[reason]}`
+    const origin = rule ?? (reference === undefined ? '' : '全局单位')
+    const source = origin ? ` · ${origin}` : ''
+    const base = reference === undefined ? '' : ` · 基准 ${reference}px`
+    return `  ${line}:${column} ${property}  ${change}${source}${base}`
+}
+
 function* diffLines({ input, target, source, css }) {
     const lines = text => text.replace(/^\uFEFF/, '').split(/\r\n?|\n/)
     const before = lines(source)
@@ -51,6 +67,11 @@ async function preview(options, diff) {
         const status = file.count ? `转换 ${file.count} 处` : '无变化'
         const conflict = file.exists ? ' · 目标已存在，正式写入时将拒绝覆盖' : ''
         console.log(`${file.input} → ${file.target} · ${status} · ${file.warningCount} 条警告${conflict}`)
+        if (file.decisions) {
+            for (const decision of file.decisions) {
+                if (!process.stdout.write(decisionLine(decision) + '\n')) await once(process.stdout, 'drain')
+            }
+        }
         if (diff && file.count) {
             for (const line of diffLines(file)) {
                 if (!process.stdout.write(line + '\n')) await once(process.stdout, 'drain')

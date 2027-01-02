@@ -13,6 +13,18 @@ const sample = `.card {
   line-height: 36px;
   margin-bottom: 12px;
 }`
+const enhancedSample = `.card {
+  inline-size: 360px;
+  block-size: 216px;
+  transform: translate3d(48px, 27px, 8px);
+  filter: drop-shadow(0 4px 12px #0002);
+}
+
+.card__title {
+  font-size: 24px;
+  line-height: 36px;
+  letter-spacing: 2px;
+}`
 const byId = id => document.getElementById(id)
 const form = byId('options')
 const fields = form.elements
@@ -46,16 +58,21 @@ function updateOutput(css) {
     requestAnimationFrame(scrollToSource)
 }
 
+function enhancedMode() {
+    return fields.unit.value === 'mixed' && fields.enhanced.checked
+}
+
 function schedule(delay = 0) {
     clearTimeout(timer)
     const id = ++request
     const unit = fields.unit.value
     const mixed = unit === 'mixed'
+    const enhanced = enhancedMode()
     const dual = mixed || unit === 'vmin' || unit === 'vmax'
     const percent = unit === '%'
     const options = {
         unit: mixed ? 'vw' : unit,
-        mixed,
+        mixed: enhanced ? 'enhanced' : mixed,
         keepSmall: fields.keepSmall.checked,
         trimZeros: fields.trimZeros.checked,
         strictPercent: percent && fields.strictPercent.checked
@@ -63,8 +80,11 @@ function schedule(delay = 0) {
     const active = { width: dual || unit === 'vw' || percent, height: dual || unit === 'vh', base: mixed || unit === 'rem' }
     const widthLabel = percent ? '参考容器宽度' : '设计稿宽度'
     fields.strictPercent.parentElement.hidden = !percent
+    fields.enhanced.parentElement.hidden = !mixed
     form.classList.toggle('mixed', mixed)
     byId('mixed-note').hidden = !mixed
+    byId('classic-note').hidden = enhanced
+    byId('enhanced-note').hidden = !enhanced
     fields.width.setAttribute('aria-label', widthLabel)
     byId('dimension').textContent = mixed ? '宽度 · 高度 · 根字号 (px)'
         : dual ? '设计稿宽 × 高' : active.base ? '根字号' : active.height ? '设计稿高度' : widthLabel
@@ -159,7 +179,7 @@ function setSource(text, name = 'style') {
     source.focus()
 }
 
-byId('sample').onclick = () => setSource(sample)
+byId('sample').onclick = () => setSource(enhancedMode() ? enhancedSample : sample)
 byId('clear').onclick = () => setSource('')
 byId('load').onclick = () => byId('file').click()
 byId('file').onchange = e => {

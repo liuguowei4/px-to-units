@@ -86,10 +86,14 @@
         <label title="保留绝对值不超过 1px 的尺寸"><input type="checkbox" name="keepSmall" role="switch" checked><i></i>保留细线 <small>≤ 1px</small></label>
         <label title="例如将 1.5000rem 显示为 1.5rem"><input type="checkbox" name="trimZeros" role="switch"><i></i>去掉小数尾零</label>
         <label hidden title="仅换算宽度、左右定位及内外边距"><input type="checkbox" name="strictPercent" role="switch"><i></i>严格百分比</label>
+        <label hidden title="按方向换算平移，行高和字距转成 rem"><input type="checkbox" name="enhanced" role="switch" aria-describedby="mixed-note"><i></i>增强混合</label>
       </div>
       <button type="reset" class="reset" title="重置转换设置"><svg class="icon i-reset" aria-hidden="true"><use href="#ic-reset"/></svg>重置</button>
     </form>
-    <p id="mixed-note" hidden>宽度、左右定位和内外边距用 <code>vw</code>，高度和上下定位用 <code>vh</code>，字号用 <code>rem</code>。边框和阴影保留原值，其他尺寸及单值按 <code>vw</code> 换算。</p>
+    <p id="mixed-note" hidden>
+      <span id="classic-note">宽度、左右定位和内外边距用 <code>vw</code>，高度和上下定位用 <code>vh</code>，字号用 <code>rem</code>，保留边框和阴影。开启「增强混合」可按方向换算平移。</span>
+      <span id="enhanced-note" hidden>宽度和 X 轴平移用 <code>vw</code>，高度和 Y 轴平移用 <code>vh</code>，字号、行高和字距用 <code>rem</code>，保留 Z 轴平移和投影。点击「示例」载入增强样式。</span>
+    </p>
     <section class="workspace panel" aria-label="代码转换">
       <section class="pane source">
         <div class="bar">
@@ -143,6 +147,7 @@
         <dt>混合</dt><dd>按 CSS 属性自动选择 vw、vh 或 rem</dd>
       </dl>
       <p>选择「混合」时，请同时填写设计稿宽度、高度和根字号。宽度及其上下限、左右定位、内外边距用 vw，高度及其上下限、上下定位用 vh，<code>font-size</code> 用 rem。<code>border*</code>、<code>box-shadow</code> 和 <code>text-shadow</code> 保留原值，其他属性和单个尺寸按宽度换算。</p>
+      <p>开启「增强混合」后，<code>font</code>、行高、字距和词距中的 px 也会转成 rem，无单位行高保持原样。<code>inline-size</code> 和 X 轴平移用 vw，<code>block-size</code> 和 Y 轴平移用 vh。Z 轴平移和 <code>drop-shadow()</code> 保留原值。</p>
       <p>换算百分比时，建议填入元素实际参考的容器宽度。高度、平移等属性的百分比可能取决于其他尺寸。开启「严格百分比」后，只换算宽度及其上下限、左右定位，以及 <code>margin</code>、<code>padding</code> 和它们的上下左右四边写法。</p>
       <p>开启「保留细线」会跳过绝对值不超过 1px 的尺寸，0px 始终保留。如果非零尺寸会舍入为零，工具会保留原值。开启「去掉小数尾零」可将 <code>1.5000rem</code> 简写为 <code>1.5rem</code>。</p>
       <h3>跳过部分样式</h3>

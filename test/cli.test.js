@@ -43,9 +43,39 @@ test('CLI 直接显示版本和帮助，无需输入文件', async t => {
     assert.match(help.stdout, /--diff/)
     assert.match(help.stdout, /--concurrency/)
     for (const flag of ['--watch', '--trim-zeros', '--strict-percent', '--percent-base', '--ignore-prop', '--exclude',
-        'init', '--config', '--no-config', '--mixed', '--no-mixed']) {
+        'init', '--config', '--no-config', '--mixed', '--no-mixed', '--enhanced', '--explain']) {
         assert.ok(help.stdout.includes(flag))
     }
+})
+
+test('增强预设支持初始化与临时切换，诊断可搭配 diff 且始终只读', async t => {
+    const cwd = await workspace(t)
+    const config = path.join(cwd, 'px-to-units.config.json')
+    const input = path.join(cwd, 'title.css')
+    const css = '.title{line-height:24px;width:1px;border:2px solid;gap:75px}'
+    await fs.writeFile(input, css)
+    assert.equal(run(cwd, 'init', '--enhanced').status, 0)
+    assert.equal(JSON.parse(await fs.readFile(config, 'utf8')).mixed, 'enhanced')
+    const details = run(cwd, 'title.css', '--explain', '--diff')
+    assert.equal(details.status, 0, details.stderr)
+    assert.match(details.stdout, /1:20 line-height +24px → 1.5rem · enhanced:line-height · 基准 16px/)
+    assert.match(details.stdout, /1px 保留 · 细线保护/)
+    assert.match(details.stdout, /2px 保留 · 规则指定保留 · enhanced:border\*/)
+    assert.match(details.stdout, /75px → 20vw · 全局单位/)
+    assert.match(details.stdout, /\+\.title\{line-height:1\.5rem/)
+    assert.match(run(cwd, 'title.css', '--mixed', '--explain').stdout, /24px → 6\.4vw/)
+    assert.match(run(cwd, '.', '--enhanced', '--explain', '--ignore-selector', '.title', '-o', 'out').stdout,
+        /24px 保留 · 选择器已排除/)
+    assert.deepEqual((await fs.readdir(cwd)).sort(), ['px-to-units.config.json', 'title.css'])
+    assert.equal(await fs.readFile(input, 'utf8'), css)
+    for (const flags of [['--mixed', '--enhanced'], ['--no-mixed', '--enhanced'], ['--explain', '--watch']]) {
+        const invalid = run(cwd, 'title.css', ...flags)
+        assert.notEqual(invalid.status, 0)
+        assert.match(invalid.stderr, /不能和/)
+    }
+    const write = run(cwd, 'title.css', '--enhanced', '--no-config', '--trim-zeros')
+    assert.equal(write.status, 0, write.stderr)
+    assert.match(await fs.readFile(path.join(cwd, 'title.mixed.css'), 'utf8'), /line-height:1\.5rem/)
 })
 
 test('init 创建可直接使用的项目配置，不覆盖现有文件，也不接受转换参数', async t => {

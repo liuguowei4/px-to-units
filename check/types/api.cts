@@ -13,6 +13,11 @@ plugin(options)
 
 const preview: px.ConversionPreview = px.preview(css, { unit: 'rem' })
 const project: px.ProjectConfig | undefined = px.loadConfig({ cwd: 'src' })?.options
+const prepared: px.Converter = px.createConverter({ mixed: 'enhanced' })
+const explanation: px.ConversionExplanation = prepared.explain(css)
+const ref: number | undefined = px.explain(css).decisions[0].reference
+plugin({ mixed: 'enhanced' })
+pxPostcss({ mixed: 'enhanced' })
 const rules: px.ConversionRules = { 'margin*': 'vw', height: 'vh', 'border*': false, 'font-size': { unit: 'rem', base: 16 } }
 px.convert(css, { config: false, mixed: true, rules })
 plugin({ config: 'mobile.json', rules })

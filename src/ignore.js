@@ -45,18 +45,19 @@ function resolveIgnore(options) {
     const exclude = matcher(options.ignoreProperties, 'ignoreProperties', true)
     const selector = matcher(options.ignoreSelectors, 'ignoreSelectors')
     function property(prop) {
-        if (!convertCustomProperties && prop.startsWith('--')) return true
-        return (include && !include(prop)) || exclude?.(prop)
+        if (!convertCustomProperties && prop.startsWith('--')) return 'CUSTOM_PROPERTY'
+        if (exclude?.(prop)) return 'IGNORED_PROPERTY'
+        if (include && !include(prop)) return 'NOT_INCLUDED'
     }
     return { property: include || exclude || !convertCustomProperties ? property : undefined, selector }
 }
 
-function scope(nodes) {
-    return { nodes, index: 0, disabled: 0, skipNext: false }
+function scope(nodes, ignored) {
+    return { nodes, index: 0, disabled: 0, skipNext: false, ignored }
 }
 
 // 每个容器独立管理指令。被忽略的子树无需遍历，子树内的指令也不会影响外层。
-function walkDeclarations(root, { property, selector } = {}, visit) {
+function walkDeclarations(root, { property, selector } = {}, visit, explain = false) {
     const stack = [scope(root.nodes)]
     while (stack.length) {
         const current = stack[stack.length - 1]
@@ -72,21 +73,24 @@ function walkDeclarations(root, { property, selector } = {}, visit) {
             if (text === 'px-to-units-ignore-next' && !current.disabled) current.skipNext = true
             continue
         }
-        if (current.disabled || current.skipNext) {
-            current.skipNext = false
-            continue
-        }
+        // 只有诊断模式才遍历被忽略的子树，整棵子树沿用外层的跳过原因。
+        const ignored = current.ignored || (current.disabled ? 'DISABLED' : current.skipNext ? 'IGNORE_NEXT' : undefined)
+        current.skipNext = false
+        if (ignored && !explain) continue
         if (node.type === 'decl') {
-            if (property?.(node.prop)) continue
+            const reason = ignored || property?.(node.prop)
+            if (reason && !explain) continue
             try {
-                visit(node)
+                visit(node, reason)
             } catch (error) {
                 throw node.addToError(error)
             }
         } else {
-            if (selector && node.type === 'rule' && node.selectors.some(selector)) continue
+            const reason = ignored || (selector && node.type === 'rule' && node.selectors.some(selector)
+                ? 'IGNORED_SELECTOR' : undefined)
+            if (reason && !explain) continue
             const children = node.nodes
-            if (children?.length) stack.push(scope(children))
+            if (children?.length) stack.push(scope(children, reason))
         }
     }
 }

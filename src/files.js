@@ -131,6 +131,8 @@ async function* readSources(jobs, concurrency) {
 
 async function* previewFiles(options) {
     validateInput(options)
+    const { explain = false } = options
+    if (typeof explain !== 'boolean') throw new TypeError('explain 必须是布尔值')
     const stat = await fs.stat(options.path)
     const config = fileOptions(options, stat.isDirectory())
     const { settings, concurrency } = config
@@ -150,7 +152,9 @@ async function* previewFiles(options) {
             warningCount++
             settings.onWarning?.(warning)
         }
-        const result = convertResolved(source, { ...settings, onWarning }, job.input)
+        const decisions = explain ? [] : undefined
+        const result = convertResolved(source, { ...settings, onWarning, decisions }, job.input)
+        if (decisions) result.decisions = decisions
         yield { ...job, source, ...result, warningCount }
     }
 }
